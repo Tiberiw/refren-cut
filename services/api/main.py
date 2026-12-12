@@ -122,7 +122,7 @@ async def create_job(
     for name, body, src in footage_items:
         dst = d / "footage" / Path(name).name
         if src:
-            shutil.copyfile(src, dst)
+            pipeline.link_or_copy(src, dst)  # library footage: a link, not a 4.7 GB copy per job
         else:
             dst.write_bytes(body or b"")
 

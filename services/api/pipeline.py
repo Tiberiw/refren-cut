@@ -2,7 +2,12 @@
 Every external piece is a callable in `Services`, so tests run the whole flow with fakes."""
 
 import asyncio
+import hashlib
 import json
+import os
+import shutil
+import threading
+import uuid
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from pathlib import Path
@@ -13,7 +18,7 @@ import jobs
 import lyrics as lyrics_mod
 from judge import judge_clip, sort_clips
 from llm import Llm
-from models import ClipView, Project, Shot, ShotView, SongView
+from models import ClipView, Project, Shot, ShotView, SongAnalysis, SongView, WordTiming
 from planner import AI_PICK_INDEX, plan_clips
 
 
@@ -38,6 +43,8 @@ class Services:
     looks: Callable[[], dict]
     build_project: Callable[..., Project]
     render_clip: Callable[[Project, Path], Path]
+    # per-file footage analysis → (unsplit shots, "gemini" | "motion"); enables the cross-job cache
+    analyse_footage_file: Callable[..., tuple[list[Shot], str]] | None = None
 
 
 def song_energy(wav: Path) -> list[float]:
@@ -70,6 +77,7 @@ def real_services() -> Services:
         ensure_chorus=markers.ensure_chorus, find_moments=markers.find_moments,
         assign_pack=packs.assign, looks=lambda: packs.LOOKS,
         build_project=project.build_project, render_clip=render.render_clip,
+        analyse_footage_file=footage.analyse_file,
     )
 
 
@@ -107,6 +115,108 @@ def _facts(p: Project) -> dict:
     }
 
 
+# ---------- footage prep: proxies in parallel, cached across jobs ----------
+
+PROXY_WORKERS = 3
+PROXY_VERSION = "2"  # bump whenever media.make_proxy's output changes (size, codec, fps), so old proxies aren't reused
+
+
+def link_or_copy(src: Path, dst: Path) -> None:
+    """Hard link (instant, no extra disk) when src and dst share a drive, else copy."""
+    dst.parent.mkdir(parents=True, exist_ok=True)
+    if dst.exists():
+        dst.unlink()
+    try:
+        os.link(src, dst)
+    except OSError:
+        shutil.copyfile(src, dst)
+
+
+def fingerprint(f: Path, salt: str = "") -> str:
+    """Cheap content fingerprint: size + first and last MiB (+ a salt naming what the cached result depends on)."""
+    size = f.stat().st_size
+    h = hashlib.sha1(f"{salt}|{size}|".encode())
+    with f.open("rb") as fh:
+        h.update(fh.read(1 << 20))
+        if size > 2 << 20:
+            fh.seek(-(1 << 20), os.SEEK_END)
+            h.update(fh.read(1 << 20))
+    return h.hexdigest()[:20]
+
+
+def footage_key(f: Path) -> str:
+    return fingerprint(f, f"proxy{PROXY_VERSION}")
+
+
+def _cache(kind: str) -> Path:
+    d = config.OUT / "cache" / kind
+    d.mkdir(parents=True, exist_ok=True)
+    return d
+
+
+def _prompt_version(name: str) -> str:
+    """Cached LLM answers are only valid for the prompt that produced them."""
+    p = Path(__file__).parent / "prompts" / f"{name}.md"
+    return hashlib.sha1(p.read_bytes()).hexdigest()[:10] if p.is_file() else "none"
+
+
+def _write_json(path: Path, data: Any) -> None:
+    tmp = path.with_suffix(f".{uuid.uuid4().hex[:8]}.tmp")
+    tmp.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+    os.replace(tmp, path)
+
+
+SONG_CACHE_VERSION = "allin1-1"
+
+
+def prepare_proxies(s: Services, files: list[Path], proxy_dir: Path) -> tuple[list[Path], int]:
+    """One proxy per footage file, PROXY_WORKERS at a time; reuses out/cache/proxies. Returns (proxies, cache hits).
+    A proxy is named after its footage file, so proxy names map back to the originals."""
+    cache = _cache("proxies")
+    keys = {f: footage_key(f) for f in files}
+    locks = {k: threading.Lock() for k in set(keys.values())}  # identical files: made once, not raced
+
+    def one(f: Path) -> tuple[Path, bool]:
+        cached = cache / f"{keys[f]}.mp4"
+        with locks[keys[f]]:
+            hit = cached.is_file()
+            if not hit:
+                tmp = cache / f"{cached.stem}.{uuid.uuid4().hex[:8]}.tmp.mp4"
+                s.make_proxy(f, tmp)
+                os.replace(tmp, cached)
+        dst = proxy_dir / f"{f.stem}.mp4"
+        link_or_copy(cached, dst)
+        return dst, hit
+
+    with ThreadPoolExecutor(max_workers=PROXY_WORKERS) as pool:
+        results = list(pool.map(one, files))
+    return [p for p, _ in results], sum(hit for _, hit in results)
+
+
+def _footage_cached(s: Services, proxies: list[Path], keys: dict[str, str], debug: Path, job: jobs.Job) -> list[Shot]:
+    """Gemini's shots per file, reused across jobs. Motion-scan fallbacks aren't cached (Gemini is asked again)."""
+    from analysis.footage import split_long
+
+    cache = _cache("shots")
+
+    def one(p: Path) -> tuple[list[Shot], bool]:
+        f = cache / f"{keys[p.name]}.json"
+        if f.is_file():
+            return [Shot.model_validate(d).model_copy(update={"footage": p.name})
+                    for d in json.loads(f.read_text(encoding="utf-8"))], True
+        shots, source = s.analyse_footage_file(s.llm, p, debug)
+        if source == "gemini":
+            _write_json(f, [sh.model_dump(mode="json") for sh in shots])
+        return shots, False
+
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        per_file = list(pool.map(one, proxies))
+    hits = sum(hit for _, hit in per_file)
+    if hits:
+        jobs.log(job, f"Footage analysis for {hits} of {len(proxies)} files from cache")
+    return split_long([sh for shots, _ in per_file for sh in shots])
+
+
 def run_job_sync(job: jobs.Job, services: Services | None = None) -> None:
     try:
         _run(job, services or real_services())
@@ -129,19 +239,30 @@ def _run(job: jobs.Job, s: Services) -> None:
     jobs.log(job, "Preparing the song and footage")
     song_src = next(data.glob("song.*"))
     wav = s.prepare_song(song_src, out / "song.wav")
-    proxies = []
-    for f in sorted((data / "footage").iterdir()):
-        proxies.append(s.make_proxy(f, out / "proxies" / f"{f.stem}.mp4"))
+    originals = sorted((data / "footage").iterdir())
+    proxies, hits = prepare_proxies(s, originals, out / "proxies")
+    shots_salt = f"shots|{_prompt_version('footage')}"
+    shot_keys = {f"{f.stem}.mp4": fingerprint(f, shots_salt) for f in originals}
+    song_key = fingerprint(song_src, SONG_CACHE_VERSION)
+    vocals_key = fingerprint(song_src, "vocals")
+    words_key = hashlib.sha1(f"{vocals_key}|{lyrics_text}".encode("utf-8")).hexdigest()[:20]
     durations = {p.name: s.probe_duration(p) for p in proxies}
-    jobs.log(job, f"Prepared {len(proxies)} footage file{'s' if len(proxies) != 1 else ''}")
+    jobs.log(job, f"Prepared {len(proxies)} footage file{'s' if len(proxies) != 1 else ''}"
+                  + (f" ({hits} from cache)" if hits else ""))
 
     # ---- analyse in parallel ----
     def song_task():
-        try:
-            song = s.analyse_song(wav, debug)
-        except Exception as e:
-            jobs.log(job, f"Song analysis failed ({e}); using the fallback beat tracker")
-            song = s.analyse_song_fallback(wav)
+        cached = _cache("song") / f"{song_key}.json"
+        if cached.is_file():
+            song = SongAnalysis.model_validate_json(cached.read_text(encoding="utf-8"))
+            jobs.log(job, "Song structure from cache")
+        else:
+            try:
+                song = s.analyse_song(wav, debug)
+                _write_json(cached, song.model_dump(mode="json"))  # only allin1's answer; the fallback is retried
+            except Exception as e:
+                jobs.log(job, f"Song analysis failed ({e}); using the fallback beat tracker")
+                song = s.analyse_song_fallback(wav)
         jobs.log(job, f"Tempo {song.bpm:.0f} BPM, {len(song.beats)} beats")
         job.song = SongView(duration=song.duration, peaks=s.waveform_peaks(wav), beats=song.beats,
                             sections=song.sections)
@@ -149,13 +270,25 @@ def _run(job: jobs.Job, s: Services) -> None:
 
     def lyrics_task():
         jobs.set_step(job, "lyrics", "active")
-        vocals = s.isolate_vocals(wav, out / "vocals.mp3")
-        try:
-            words = s.align_words(vocals, lyrics_text)
-            jobs.log(job, f"Timed {len(words)} sung words")
-        except Exception as e:
-            words = []
-            jobs.log(job, f"{e}. Clips will have no captions.")
+        cached_vocals = _cache("vocals") / f"{vocals_key}.mp3"
+        vocals = out / "vocals.mp3"
+        if cached_vocals.is_file():
+            link_or_copy(cached_vocals, vocals)
+        else:
+            vocals = s.isolate_vocals(wav, vocals)
+            link_or_copy(vocals, cached_vocals)
+        cached_words = _cache("words") / f"{words_key}.json"
+        if cached_words.is_file():
+            words = [WordTiming.model_validate(w) for w in json.loads(cached_words.read_text(encoding="utf-8"))]
+            jobs.log(job, f"Timed {len(words)} sung words (from cache)")
+        else:
+            try:
+                words = s.align_words(vocals, lyrics_text)
+                _write_json(cached_words, [w.model_dump(mode="json") for w in words])
+                jobs.log(job, f"Timed {len(words)} sung words")
+            except Exception as e:
+                words = []
+                jobs.log(job, f"{e}. Clips will have no captions.")
         try:
             peaks = s.vocal_peaks(vocals)
         except Exception:
@@ -166,13 +299,20 @@ def _run(job: jobs.Job, s: Services) -> None:
     def footage_task():
         jobs.set_step(job, "footage", "active")
         jobs.log(job, "Watching the footage")
-        shots = s.analyse_footage(s.llm, proxies, debug, workers=4)
-        for shot in shots:
-            thumb = out / "thumbs" / f"{shot.id}.jpg"
+        if s.analyse_footage_file is None:
+            shots = s.analyse_footage(s.llm, proxies, debug, workers=4)
+        else:
+            shots = _footage_cached(s, proxies, shot_keys, debug, job)
+
+        def thumb(shot: Shot) -> None:
             try:
-                s.thumbnail(out / "proxies" / shot.footage, (shot.start + shot.end) / 2, thumb)
+                s.thumbnail(out / "proxies" / shot.footage, (shot.start + shot.end) / 2,
+                            out / "thumbs" / f"{shot.id}.jpg")
             except Exception:
                 pass
+
+        with ThreadPoolExecutor(max_workers=4) as tp:
+            list(tp.map(thumb, shots))
         job.shots = [ShotView(id=sh.id, thumb_url=_url(job.id, f"thumbs/{sh.id}.jpg"), score=sh.score,
                               tags=sh.tags, footage=sh.footage, start=sh.start, end=sh.end) for sh in shots]
         per_file = {}

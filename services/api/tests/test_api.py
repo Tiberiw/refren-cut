@@ -207,3 +207,10 @@ def test_start_pipeline_is_the_real_pipeline():
 def test_fonts_served(client):
     assert client.get("/fonts.json").json()["fonts"][0]["family"]
     assert client.get("/fonts/Poppins-ExtraBold.ttf").status_code == 200
+
+
+def test_library_footage_is_linked_not_copied(client, library, paths):
+    # 4.7 GB of library footage must not be copied for every job
+    form = {"clip_length": "30", "library_song": "demo.wav", "library_lyrics": "demo.txt", "library_footage": ["a.mp4"]}
+    d = paths / "data" / client.post("/jobs", data=form).json()["job_id"]
+    assert (d / "footage" / "a.mp4").samefile(library / "footage" / "a.mp4")
