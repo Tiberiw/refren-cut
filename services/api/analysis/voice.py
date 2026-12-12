@@ -26,12 +26,26 @@ def _headers() -> dict[str, str]:
     return {"xi-api-key": config.ELEVENLABS_API_KEY}
 
 
+def compress_audio(src: Path, dst: Path) -> Path:
+    from analysis.media import compress_audio as compress  # lane B's ffmpeg helper, imported lazily
+    return compress(src, dst)
+
+
+def _upload_copy(wav: Path, dst: Path) -> tuple[Path, str]:
+    """An MP3 to upload instead of the WAV (~7x less on slow venue wifi); the WAV if that fails."""
+    try:
+        return compress_audio(wav, dst.with_name(f"{dst.stem}.upload.mp3")), "audio/mpeg"
+    except Exception:  # noqa: BLE001 — no ffmpeg etc.: send the WAV
+        return wav, "audio/wav"
+
+
 def isolate_vocals(wav: Path, dst: Path, client: httpx.Client | None = None) -> Path:
     """Isolated vocals written to `dst`. Any failure returns the original song instead."""
     try:
-        with wav.open("rb") as f:
+        upload, mime = _upload_copy(wav, dst)
+        with upload.open("rb") as f:
             r = _client(client).post(f"{API}/audio-isolation", headers=_headers(),
-                                     files={"audio": (wav.name, f, "audio/wav")})
+                                     files={"audio": (upload.name, f, mime)})
         r.raise_for_status()
         dst.write_bytes(r.content)
         return dst

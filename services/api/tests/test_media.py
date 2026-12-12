@@ -4,7 +4,8 @@ from pathlib import Path
 
 import pytest
 
-from analysis.media import extract_frames, make_proxy, motion_scan, prepare_song, probe_duration, thumbnail
+from analysis.media import (analysis_copy, compress_audio, extract_frames, make_proxy, motion_scan, prepare_song,
+                            probe_duration, thumbnail)
 
 
 @pytest.fixture(scope="module")
@@ -89,3 +90,24 @@ def test_proxy_short_side_is_1080_and_never_upscaled(tmp_path, size, expected):
     proxy = make_proxy(_video(tmp_path / "in.mp4", size), tmp_path / "p.mp4")
     v = _streams(proxy)[0]
     assert (v["width"], v["height"]) == expected
+
+
+def test_analysis_copy_is_small_360p_2fps_silent_and_same_length(video, tmp_path):
+    # what Gemini watches: ~10x less to upload than the 1080p proxy, same timeline (timestamps stay valid)
+    proxy = make_proxy(video, tmp_path / "proxy.mp4")
+    small = analysis_copy(proxy, tmp_path / "small.mp4")
+    v = [s for s in _streams(small) if s["codec_type"] == "video"][0]
+    assert min(v["width"], v["height"]) == 360
+    assert eval(v["avg_frame_rate"]) == pytest.approx(2, abs=0.1)
+    assert not [s for s in _streams(small) if s["codec_type"] == "audio"]
+    assert abs(probe_duration(small) - probe_duration(proxy)) < 0.6
+    assert small.stat().st_size < proxy.stat().st_size / 4
+
+
+def test_compress_audio_is_a_small_mp3(video, tmp_path):
+    wav = prepare_song(video, tmp_path / "song.wav")
+    mp3 = compress_audio(wav, tmp_path / "song.mp3")
+    a = _streams(mp3)[0]
+    assert a["codec_name"] == "mp3"
+    assert mp3.stat().st_size < wav.stat().st_size / 4
+    assert abs(probe_duration(mp3) - probe_duration(wav)) < 0.2

@@ -66,10 +66,10 @@ def motion_shots(file: Path) -> list[Shot]:
     return shots
 
 
-def _gemini_shots(llm: Llm, file: Path, duration: float, debug_dir: Path) -> list[Shot]:
+def _gemini_shots(llm: Llm, file: Path, duration: float, debug_dir: Path, upload: Path | None = None) -> list[Shot]:
     prompt = load_prompt("footage", file=file.name, duration=f"{duration:.1f}")
     answer = llm.generate_json(tag=f"footage-{file.stem}", prompt=prompt, schema=_FootageAnswer,
-                               files=[file], debug_dir=debug_dir)
+                               files=[upload or file], debug_dir=debug_dir)
     shots = []
     for g in answer.shots:
         start, end = max(0.0, g.start), min(duration, g.end)
@@ -82,11 +82,13 @@ def _gemini_shots(llm: Llm, file: Path, duration: float, debug_dir: Path) -> lis
     return shots
 
 
-def analyse_file(llm: Llm, file: Path, debug_dir: Path) -> tuple[list[Shot], str]:
+def analyse_file(llm: Llm, file: Path, debug_dir: Path, upload: Path | None = None) -> tuple[list[Shot], str]:
     """One file's shots (not split yet) and where they came from: "gemini", or "motion" when Gemini
-    failed or found nothing (callers don't cache those, so Gemini is asked again next time)."""
+    failed or found nothing (callers don't cache those, so Gemini is asked again next time).
+    `upload` is a smaller copy with the same timeline (media.analysis_copy) sent to Gemini instead of `file`;
+    names, times and the motion fallback always follow `file`."""
     try:
-        shots = _gemini_shots(llm, file, _media().probe_duration(file), debug_dir)
+        shots = _gemini_shots(llm, file, _media().probe_duration(file), debug_dir, upload)
     except LlmError:
         shots = []
     if shots:

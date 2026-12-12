@@ -87,3 +87,19 @@ def test_vocal_peaks_finds_bursts(tmp_path):
     peaks = voice.vocal_peaks(p)
     assert len(peaks) == 2
     assert abs(peaks[0] - 1.05) < 0.1 and abs(peaks[1] - 3.05) < 0.1
+
+
+def test_isolate_vocals_uploads_an_mp3_not_the_wav(wav, tmp_path, monkeypatch):
+    sent = {}
+
+    def handler(r):
+        sent["body"] = r.content
+        return httpx.Response(200, content=b"ID3abc")
+
+    def fake_compress(src, dst):
+        dst.write_bytes(b"ID3small")
+        return dst
+
+    monkeypatch.setattr(voice, "compress_audio", fake_compress)
+    voice.isolate_vocals(wav, tmp_path / "vocals.mp3", client=client_returning(handler))
+    assert b".mp3" in sent["body"] and b"ID3small" in sent["body"] and b"RIFF" not in sent["body"]
