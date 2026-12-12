@@ -81,3 +81,36 @@ def test_no_chorus_uses_repeated_lyrics(song):
 
 def test_ensure_chorus_keeps_existing_chorus(song):
     assert ensure_chorus(song, _words(), LINES) == song
+
+
+def _bare_song(song):
+    """What the librosa fallback gives: beats and downbeats, no sections."""
+    return song.model_copy(update={"sections": []})
+
+
+def _energy(duration: float, loud: list[tuple[float, float]]) -> list[float]:
+    return [0.9 if any(a <= t < b for a, b in loud) else 0.3 for t in range(int(duration))]
+
+
+def test_no_sections_and_no_words_still_gives_moments(song):
+    bare = _bare_song(song)
+    ms = find_moments(bare, [], _energy(bare.duration, [(96.0, 112.0)]))
+    assert len(ms) >= 4
+    assert all(m.start in bare.downbeats for m in ms)
+    assert all(m.start + 20 <= bare.duration for m in ms)  # room for a 20 s clip
+    loudest = max(ms, key=lambda m: m.energy)
+    assert loudest.part == "chorus" and 94.0 <= loudest.start <= 100.0
+    starts = sorted(m.start for m in ms)
+    assert min(b - a for a, b in zip(starts, starts[1:])) >= 8.0  # spread out, not 4 starts in one bar
+    assert {m.part for m in ms} <= {"chorus", "verse"}
+
+
+def test_sections_without_chorus_or_verse_labels_still_give_moments(song):
+    odd = song.model_copy(update={"sections": [Section(start=0.0, end=song.duration, label="inst")]})
+    assert find_moments(odd, [], _energy(odd.duration, [(40.0, 60.0)]))
+
+
+def test_no_downbeats_at_all_still_gives_moments(song):
+    flat = song.model_copy(update={"sections": [], "downbeats": [], "beats": []})
+    ms = find_moments(flat, [], [0.5] * int(flat.duration))
+    assert ms and all(0 <= m.start <= flat.duration - 20 for m in ms)

@@ -221,3 +221,16 @@ def test_job_view_has_song_shots_moments_looks(job):
 def test_proxies_named_mp4(job, paths):
     run(job)
     assert sorted(p.name for p in (paths / "out" / "j1" / "proxies").iterdir()) == ["IMG_1.mp4", "a.mp4"]
+
+
+def test_allin1_and_lyric_timing_both_failing_still_makes_4_clips(job):
+    """Review Focus 2 with the real markers code: no sections, no word timings → energy fallback moments."""
+    from analysis import markers
+    calls = Calls()
+    s = replace(fake_services(calls, song_fails=True, align_fails=True),
+                ensure_chorus=markers.ensure_chorus, find_moments=markers.find_moments)
+    pipeline.run_job_sync(job, s)
+    v = jobs.view(job)
+    assert v.status == "done", v.error
+    assert len(v.clips) == 4 and all(c.status == "ready" for c in v.clips)
+    assert v.moments and all(m.start in SONG.downbeats for m in v.moments)

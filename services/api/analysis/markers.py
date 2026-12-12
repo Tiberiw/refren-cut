@@ -166,4 +166,32 @@ def find_moments(song: SongAnalysis, words: list[WordTiming], energy: list[float
         elif sec.label == "bridge":
             add(sec.start, "bridge")
 
+    if not out:
+        return _energy_moments(song, words, energy)
     return sorted(out.values(), key=lambda m: (m.start, m.part))
+
+
+FALLBACK_MOMENTS = 6
+FALLBACK_GAP = 12.0       # seconds between two fallback starts
+FALLBACK_CHORUSES = 2     # the loudest ones are labelled chorus, the rest verse
+MIN_CLIP = 20.0
+
+
+def _energy_moments(song: SongAnalysis, words: list[WordTiming], energy: list[float]) -> list[Moment]:
+    """No usable sections (allin1 and lyric timing both failed, or odd labels): the loudest downbeats,
+    spread out, so a job still gets clips."""
+    grid = song.downbeats or song.beats[::4] or [float(t) for t in range(0, int(song.duration), 2)]
+    room = [t for t in grid if 0 <= t and t + MIN_CLIP <= song.duration + 1e-6] or [0.0]
+    scored = sorted(room, key=lambda t: (-_energy_at(energy, song.duration, t), t))
+    picked: list[float] = []
+    for t in scored:
+        if all(abs(t - p) >= FALLBACK_GAP for p in picked):
+            picked.append(t)
+        if len(picked) == FALLBACK_MOMENTS:
+            break
+    out = []
+    for rank, t in enumerate(picked):
+        lyric, _ = _first_line_after(words, t)
+        out.append(Moment(start=t, part="chorus" if rank < FALLBACK_CHORUSES else "verse", lyric=lyric,
+                          energy=_energy_at(energy, song.duration, t)))
+    return sorted(out, key=lambda m: m.start)
