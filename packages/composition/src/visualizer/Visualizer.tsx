@@ -16,6 +16,8 @@ import { blockState, buildBlocks } from "./reveal";
 
 const POP_S = 0.25; // an impact word pops for this long after it is sung
 const LYRIC_SCALE = 1.6; // the lyrics are the centre of a visualizer: bigger than captions
+export const POP = 0.08; // an impact word grows this much as it is sung…
+export const WORD_GAP = 0.45; // …and words sit this far apart (× the base size), so the pop never touches a neighbour
 
 function wordPop(t: number, start: number): number {
   const d = t - start;
@@ -43,7 +45,7 @@ const Phrase: React.FC<{
     <div
       style={{
         position: "absolute", left: 0, right: 0, top: 0, display: "flex", flexWrap: "wrap",
-        justifyContent: "center", alignItems: "baseline", columnGap: 0.28 * base, rowGap: 0.05 * base,
+        justifyContent: "center", alignItems: "baseline", columnGap: WORD_GAP * base, rowGap: 0.05 * base,
         transform: `translateY(calc(-50% + ${y}px)) scale(${scale})`, opacity, lineHeight: 1.05,
       }}
     >
@@ -63,7 +65,7 @@ const Phrase: React.FC<{
               textTransform: style.caps && !(isImpact && style.impactFont !== style.font) ? "uppercase" : "none",
               display: "inline-block",
               whiteSpace: "nowrap", // "Lasă-mă" never breaks at its hyphen
-              transform: `scale(${1 + 0.22 * pop})`,
+              transform: `scale(${1 + POP * pop})`,
               textShadow: glow ? `0 0 ${glow}px ${colour}, 0 0 ${glow * 2}px ${colour}` : undefined,
               transition: "none",
             }}

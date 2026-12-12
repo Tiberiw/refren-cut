@@ -26,3 +26,11 @@ describe("fitSize (every word fits on screen)", () => {
     expect(s * 11 * 0.62).toBeLessThanOrEqual(600 + 1e-6);
   });
 });
+
+describe("impact-word pop never touches its neighbours", () => {
+  it("the pop's growth on each side fits inside the word gap, even for a long impact word", async () => {
+    const { POP, WORD_GAP } = await import("./Visualizer");
+    const longImpactEm = 9 * 0.62 * 1.35; // a 9-letter impact word, in units of the base size
+    expect((POP / 2) * longImpactEm).toBeLessThanOrEqual(WORD_GAP);
+  });
+});
