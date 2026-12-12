@@ -558,7 +558,8 @@ def build_project(*, job_id: str, clip_id: str, plan: ClipPlan, song: SongAnalys
                   shots: list[Shot], footage_durations: dict[str, float], vocal_peaks: list[float],
                   caption_style: CaptionStyle | None, pack: PackId, look: LookId, seed: int,
                   ai_pick: bool, colors: Colors | None = None,
-                  hats: list[tuple[float, float]] | None = None) -> Project:
+                  hats: list[tuple[float, float]] | None = None, visual_styles: list[str] | None = None,
+                  symbol_placement: str | None = None) -> Project:
     s, e = fit_window(song, plan.start, plan.length)
     length = round(e - s, 6)
     if hats is None:
@@ -611,16 +612,17 @@ def build_project(*, job_id: str, clip_id: str, plan: ClipPlan, song: SongAnalys
                                            markers, chorus_starts),
         captions=build_lines(words, s, e), audio=audio, markers=markers,
         meta=Meta(reason=plan.reason, tiktok_caption=plan.tiktok_caption, ai_pick=ai_pick, edited_by="ai"),
-        visual=None if placements else _visual(seed),
+        visual=None if placements else _visual(seed, visual_styles, symbol_placement),
     )
     return validate_project(project, song)
 
 
-def _visual(seed: int) -> Visual:
-    """No footage: a music-visualizer reel. The drafts rotate through the styles that are ready."""
-    styles = list(VISUAL_RAIN)
+def _visual(seed: int, picked: list[str] | None = None, placement: str | None = None) -> Visual:
+    """No footage: a music-visualizer reel. The drafts take turns through the user's picked styles, or through
+    every ready style (A, B, C, D for the 4 drafts)."""
+    styles = [x for x in (picked or []) if x in VISUAL_RAIN] or list(VISUAL_RAIN)
     style = styles[(seed - 1) % len(styles)]
-    return Visual(style=style, mode="visualizer", rain=VISUAL_RAIN[style])
+    return Visual(style=style, mode="visualizer", rain=VISUAL_RAIN[style], placement=placement)
 
 
 # ---------- validate ----------

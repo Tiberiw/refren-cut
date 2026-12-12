@@ -474,7 +474,9 @@ def _run(job: jobs.Job, s: Services) -> None:
             project = s.build_project(job_id=job.id, clip_id=cid, plan=p, song=song, words=words, shots=shots,
                                       footage_durations=durations, vocal_peaks=vocal_peaks,
                                       caption_style=job.caption_style, pack=pack, look=look, seed=i + 1,
-                                      ai_pick=i == AI_PICK_INDEX)
+                                      ai_pick=i == AI_PICK_INDEX,
+                                      **({"visual_styles": job.visual_styles, "symbol_placement": job.symbol_placement}
+                                         if not originals else {}))
             if symbol_meta and project.visual is not None:
                 project.visual.symbol = "symbol.png"
             cdir = out / cid

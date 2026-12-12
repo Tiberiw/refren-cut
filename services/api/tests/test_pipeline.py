@@ -636,3 +636,10 @@ def test_a_failed_symbol_still_makes_the_visualizer(job, paths):
     assert v.status == "done" and all(c.status == "ready" for c in v.clips)
     p = Project.model_validate_json((paths / "out" / "j1" / "c1" / "project.json").read_text(encoding="utf-8"))
     assert p.visual is not None and p.visual.symbol is None
+
+
+def test_the_job_visualizer_picks_reach_every_draft(job, paths):
+    _no_footage(paths)
+    job.visual_styles, job.symbol_placement = ["C"], "behind"
+    calls = run(job)
+    assert all(b["visual_styles"] == ["C"] and b["symbol_placement"] == "behind" for b in calls.built)

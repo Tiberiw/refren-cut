@@ -53,6 +53,8 @@ export interface NewJobForm {
   footage: (File | string)[]; // string = a name in library/footage
   clipLength: number;
   captionStyle: CaptionStyle;
+  visualStyles?: string[]; // no footage: styles the drafts take turns through
+  symbolPlacement?: "auto" | "beside" | "behind";
 }
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
@@ -89,6 +91,8 @@ export async function createJob(form: NewJobForm): Promise<{ job_id: string }> {
   }
   fd.append("clip_length", String(form.clipLength));
   fd.append("caption_style", JSON.stringify(form.captionStyle));
+  if (form.visualStyles?.length) fd.append("visual_styles", form.visualStyles.join(","));
+  if (form.symbolPlacement) fd.append("symbol_placement", form.symbolPlacement);
   return request("/jobs", { method: "POST", body: fd });
 }
 

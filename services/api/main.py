@@ -54,6 +54,21 @@ def _parse_caption_style(raw: str | None) -> CaptionStyle:
         raise _bad(f"Invalid caption style: {msg}", 422) from e
 
 
+def _parse_visual(styles: str | None, placement: str | None) -> tuple[list[str], str | None]:
+    """Visualizer picks from the New job form: comma-separated ready styles, and beside | behind | auto."""
+    import packs
+    picked = [x.strip().upper() for x in (styles or "").split(",") if x.strip()]
+    for x in picked:
+        if x not in packs.VISUAL_RAIN:
+            if x in ("A", "B", "C", "D", "E", "F"):
+                raise _bad(f"Style {x} has no reference yet. Choose another style.")
+            raise _bad(f"Unknown visualizer style {x}")
+    p = (placement or "auto").strip().lower()
+    if p not in ("auto", "beside", "behind"):
+        raise _bad("Symbol placement must be beside, behind or auto")
+    return picked, None if p == "auto" else p
+
+
 @app.post("/jobs")
 async def create_job(
     background: BackgroundTasks,
@@ -66,11 +81,14 @@ async def create_job(
     library_song: Annotated[str | None, Form()] = None,
     library_lyrics: Annotated[str | None, Form()] = None,
     library_footage: Annotated[list[str] | None, Form()] = None,
+    visual_styles: Annotated[str | None, Form()] = None,
+    symbol_placement: Annotated[str | None, Form()] = None,
 ) -> dict:
     lo, hi = config.LIMITS["user_length"]
     if not lo <= clip_length <= hi:
         raise _bad(f"Clip length must be between {lo} and {hi} seconds", 422)
     style = _parse_caption_style(caption_style)
+    picked_styles, placement = _parse_visual(visual_styles, symbol_placement)
     if jobs.running():
         raise _bad("A job is already running. Wait for it to finish.", 409)
 
@@ -109,7 +127,8 @@ async def create_job(
             raise _bad(f"Footage must be .mp4 or .mov: {name}")
 
     # --- save to data/<job_id>/ ---
-    job = jobs.create_job(clip_length=clip_length, caption_style=style)
+    job = jobs.create_job(clip_length=clip_length, caption_style=style, visual_styles=picked_styles,
+                          symbol_placement=placement)
     d = config.DATA / job.id
     (d / "footage").mkdir(parents=True)
     song_dst = d / f"song{Path(song_name).suffix.lower()}"

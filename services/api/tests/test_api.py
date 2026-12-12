@@ -235,3 +235,24 @@ def test_accepts_a_job_without_footage(client, paths):
     r = post_job(client, footage=())
     assert r.status_code == 200
     assert (paths / "data" / r.json()["job_id"] / "footage").is_dir()
+
+
+def test_visualizer_styles_and_placement_are_kept_on_the_job(client):
+    r = post_job(client, footage=(), data={"visual_styles": "B,D", "symbol_placement": "beside"})
+    assert r.status_code == 200
+    job = jobs.get(r.json()["job_id"])
+    assert job.visual_styles == ["B", "D"] and job.symbol_placement == "beside"
+
+
+def test_visualizer_defaults_when_not_chosen(client):
+    job = jobs.get(post_job(client, footage=()).json()["job_id"])
+    assert job.visual_styles == [] and job.symbol_placement is None  # [] = one style per draft (A, B, C, D)
+
+
+def test_rejects_a_visualizer_style_without_a_reference(client):
+    r = post_job(client, footage=(), data={"visual_styles": "A,F"})
+    assert r.status_code == 400 and "F" in r.json()["detail"]
+
+
+def test_rejects_an_unknown_placement(client):
+    assert post_job(client, footage=(), data={"symbol_placement": "sideways"}).status_code == 400

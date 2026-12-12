@@ -11,6 +11,8 @@ import { Pill } from "@/components/ds/Pill";
 import { DEFAULT_CAPTION_STYLE } from "@/lib/captionPresets";
 import { useFontFaces } from "@/lib/useFontFaces";
 import { CaptionStylePanel } from "./CaptionStylePanel";
+import { VisualizerPicker } from "./VisualizerPicker";
+import { DEFAULT_VISUAL_STYLES } from "./visualizerDefaults";
 import { MiniWaveform } from "./MiniWaveform";
 
 function objectUrl(f: File): string | undefined {
@@ -53,6 +55,8 @@ export function NewJobForm({ onCreated }: { onCreated: (jobId: string) => void }
   const [song, setSong] = useState<File | string | null>(null); // string = a library/songs name
   const [lyrics, setLyrics] = useState("");
   const [footage, setFootage] = useState<(File | string)[]>([]); // string = a library/footage name
+  const [visualStyles, setVisualStyles] = useState<string[]>(DEFAULT_VISUAL_STYLES);
+  const [placement, setPlacement] = useState<"auto" | "beside" | "behind">("auto");
   const [clipLength, setClipLength] = useState(30);
   const [style, setStyle] = useState<CaptionStyle>(DEFAULT_CAPTION_STYLE);
   const [busy, setBusy] = useState(false);
@@ -102,7 +106,10 @@ export function NewJobForm({ onCreated }: { onCreated: (jobId: string) => void }
     setBusy(true);
     setError(null);
     try {
-      const { job_id } = await createJob({ song, lyrics, footage, clipLength, captionStyle: style });
+      const { job_id } = await createJob({
+        song, lyrics, footage, clipLength, captionStyle: style,
+        ...(footage.length === 0 ? { visualStyles, symbolPlacement: placement } : {}),
+      });
       onCreated(job_id);
     } catch (e) {
       setError(e instanceof ApiError ? e.message : "Something went wrong. Try again.");
@@ -180,6 +187,12 @@ export function NewJobForm({ onCreated }: { onCreated: (jobId: string) => void }
               </div>
             )}
           </Field>
+          {footage.length === 0 && song && (
+            <Field label="Visualizer">
+              <VisualizerPicker styles={visualStyles} onStyles={setVisualStyles} placement={placement}
+                                onPlacement={setPlacement} />
+            </Field>
+          )}
           <Field label="Clip length">
             <Slider label="Clip length" value={clipLength} min={20} max={40} step={1} onChange={setClipLength}
                     format={(v) => `${v}s`} showValue />

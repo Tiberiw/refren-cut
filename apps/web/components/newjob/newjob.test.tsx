@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@/lib/api", () => ({
@@ -168,5 +168,53 @@ describe("Load demo", () => {
     await act(async () => fireEvent.click(screen.getByRole("button", { name: "Load demo" })));
     expect(await screen.findByText(/No lyrics for x in library\/lyrics/)).toBeTruthy();
     expect(screen.getByRole("button", { name: /Generate/ })).toHaveProperty("disabled", true);
+  });
+});
+
+describe("Visualizer picker (no footage)", () => {
+  beforeEach(() => {
+    vi.mocked(api.createJob).mockReset();
+    vi.mocked(api.createJob).mockResolvedValue({ job_id: "v1" });
+  });
+
+  async function noFootage() {
+    const onCreated = await setup();
+    drop("drop-song", [song]);
+    fireEvent.change(screen.getByLabelText("Lyrics"), { target: { value: "la la" } });
+    return onCreated;
+  }
+
+  it("shows the styles only when there is no footage, F disabled as pending", async () => {
+    await noFootage();
+    const group = screen.getByRole("group", { name: "Visualizer styles" });
+    for (const id of ["A", "B", "C", "D", "E"])
+      expect(within(group).getByRole("button", { name: new RegExp(`^${id}\\b`) })).toHaveProperty("disabled", false);
+    const f = within(group).getByRole("button", { name: /^F\b/ });
+    expect(f).toHaveProperty("disabled", true);
+    expect(f.textContent).toMatch(/Reference pending/);
+    drop("drop-footage", [clip]);
+    expect(screen.queryByRole("group", { name: "Visualizer styles" })).toBeNull();
+  });
+
+  it("starts with one style per draft (A-D) and sends the picks with the job", async () => {
+    await noFootage();
+    const group = screen.getByRole("group", { name: "Visualizer styles" });
+    const pressed = () => within(group).getAllByRole("button").filter((b) => b.getAttribute("aria-pressed") === "true")
+      .map((b) => b.textContent![0]);
+    expect(pressed()).toEqual(["A", "B", "C", "D"]);
+    fireEvent.click(within(group).getByRole("button", { name: /^D\b/ }));
+    fireEvent.click(within(group).getByRole("button", { name: /^E\b/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Beside" }));
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: /Generate/ })));
+    const form = vi.mocked(api.createJob).mock.calls[0][0];
+    expect(form.visualStyles).toEqual(["A", "B", "C", "E"]);
+    expect(form.symbolPlacement).toBe("beside");
+  });
+
+  it("never lets the selection become empty", async () => {
+    await noFootage();
+    const group = screen.getByRole("group", { name: "Visualizer styles" });
+    for (const id of ["A", "B", "C", "D"]) fireEvent.click(within(group).getByRole("button", { name: new RegExp(`^${id}\\b`) }));
+    expect(within(group).getAllByRole("button").filter((b) => b.getAttribute("aria-pressed") === "true")).toHaveLength(1);
   });
 });

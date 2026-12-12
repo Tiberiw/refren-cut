@@ -49,6 +49,10 @@ class Job:
     sorted: bool = False
     looks: dict[LookId, Adjustment] = field(default_factory=dict)
     started_at: float = field(default_factory=time.monotonic)
+    # music visualizer (no footage): styles the drafts take turns through ([] = one per draft: A, B, C, D) and
+    # where the lyric symbol goes (None = by aspect ratio)
+    visual_styles: list[str] = field(default_factory=list)
+    symbol_placement: str | None = None
 
 
 _jobs: dict[str, Job] = {}
@@ -58,8 +62,10 @@ def reset() -> None:
     _jobs.clear()
 
 
-def create_job(*, clip_length: int, caption_style: CaptionStyle, job_id: str | None = None) -> Job:
-    job = Job(id=job_id or uuid.uuid4().hex[:8], clip_length=clip_length, caption_style=caption_style)
+def create_job(*, clip_length: int, caption_style: CaptionStyle, job_id: str | None = None,
+               visual_styles: list[str] | None = None, symbol_placement: str | None = None) -> Job:
+    job = Job(id=job_id or uuid.uuid4().hex[:8], clip_length=clip_length, caption_style=caption_style,
+              visual_styles=list(visual_styles or []), symbol_placement=symbol_placement)
     _jobs[job.id] = job
     return job
 

@@ -529,3 +529,18 @@ def test_the_4_visualizer_drafts_get_4_different_styles(song):
 
 def test_footage_projects_have_no_visual(song, shots):
     assert build(song, shots).visual is None
+
+
+def test_drafts_take_turns_through_the_chosen_styles(song):
+    from models import ClipPlan
+    plan = ClipPlan(why="w", part="chorus", start=48.32, length=30, style="normal", prefer_tags=[], reason="r",
+                    tiktok_caption="c")
+
+    def b(seed):
+        return build_project(job_id="j1", clip_id="c1", plan=plan, song=song, words=_words(), shots=[],
+                             footage_durations={}, vocal_peaks=[], caption_style=None, pack="punch", look="punchy",
+                             seed=seed, ai_pick=False, colors={}, hats=[], visual_styles=["B", "D"],
+                             symbol_placement="beside")
+    vis = [b(s).visual for s in (1, 2, 3, 4)]
+    assert [v.style for v in vis] == ["B", "D", "B", "D"]
+    assert all(v.placement == "beside" for v in vis)
