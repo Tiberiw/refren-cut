@@ -103,6 +103,13 @@ export function transitionIn(type: Transition, tInShot: number): Transform {
   return { ...IDENTITY, scale: 1 + ZOOM_EXTRA * (1 - easeOutCubic(p)) };
 }
 
+/** How a shot enters: its transition if it has one, else its punch-in. One hit per cut, never both
+ *  (editing rules: never stack punch-in + zoom/whip on the same beat). */
+export function shotEntry(transition: Transition, punch: number, tInShot: number): Transform {
+  if (transition !== "none") return transitionIn(transition, tInShot);
+  return { ...IDENTITY, scale: punchScale(tInShot, punch) };
+}
+
 export function compose(...ts: Transform[]): Transform {
   return ts.reduce(combine, IDENTITY);
 }

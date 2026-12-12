@@ -1,6 +1,6 @@
 import React from "react";
 import { AbsoluteFill, OffthreadVideo, Sequence, useCurrentFrame, useVideoConfig } from "remotion";
-import { compose, coverScale, objectPosition, punchScale, transitionIn, type Transform } from "./timing";
+import { coverScale, objectPosition, shotEntry, type Transform } from "./timing";
 import type { ShotPlacement } from "./types";
 
 export function transformCss(t: Transform, width: number): React.CSSProperties {
@@ -14,8 +14,7 @@ const Shot: React.FC<{ shot: ShotPlacement; src: string; aspect: number }> = ({ 
   const frame = useCurrentFrame(); // local to the Sequence
   const { fps, width } = useVideoConfig();
   const tIn = frame / fps;
-  const t = compose({ scale: punchScale(tIn, shot.punch), rotateDeg: 0, translateX: 0, blurPx: 0, flashOpacity: 0 },
-    transitionIn(shot.transition_in, tIn));
+  const t = shotEntry(shot.transition_in, shot.punch, tIn);
   return (
     <AbsoluteFill style={{ ...transformCss(t, width), transformOrigin: "50% 50%" }}>
       <OffthreadVideo

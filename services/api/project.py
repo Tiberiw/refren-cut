@@ -271,13 +271,15 @@ def build_project(*, job_id: str, clip_id: str, plan: ClipPlan, song: SongAnalys
     p = PACKS[pack]
     placements = []
     for i, (pick, t, slot) in enumerate(zip(picks, bounds, slots)):
+        transition = "none" if i == 0 else p.transitions[(i - 1) % len(p.transitions)]
         placements.append(ShotPlacement(
             id=f"s{i + 1}", shot_ref=pick.ref, clip_t=t, length=slot,
             footage=f"proxies/{pick.shot.footage}", footage_start=pick.start,
             footage_duration=footage_durations.get(pick.shot.footage, pick.shot.end),
             speed=pick.speed, frame_blend=pick.speed < 1.0,
-            crop_x=_clamp(pick.shot.subject_x, 0.0, 1.0), crop_y=0.5, punch=p.punch,
-            transition_in="none" if i == 0 else p.transitions[(i - 1) % len(p.transitions)],
+            # one hit per cut: a transition replaces the punch-in, never both
+            crop_x=_clamp(pick.shot.subject_x, 0.0, 1.0), crop_y=0.5, punch=p.punch if transition == "none" else 0.0,
+            transition_in=transition,
         ))
     markers = _markers(song, s, e, vocal_peaks)
     chorus_starts = [x.start - s for x in song.sections if x.label == "chorus"]

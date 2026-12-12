@@ -8,6 +8,7 @@ import {
   gradeTint,
   IDENTITY,
   punchScale,
+  shotEntry,
   transitionIn,
 } from "./timing";
 import type { CaptionLine, Effect, EffectType } from "./types";
@@ -147,5 +148,25 @@ describe("objectPosition (9:16 crop around the subject)", () => {
   });
   it("a source taller than 9:16 only moves vertically", () => {
     expect(objectPosition(0.2, 0.5, 9 / 16)).toBe("50% 50%");
+  });
+});
+
+
+describe("shotEntry: one hit per cut", () => {
+  it("a cut with no transition gets the shot's punch-in", () => {
+    expect(shotEntry("none", 0.12, 0).scale).toBeCloseTo(1.12);
+  });
+  it("a zoom transition replaces the punch, never stacks (max 1 + zoom)", () => {
+    const t = shotEntry("zoom", 0.12, 0);
+    expect(t.scale).toBeCloseTo(transitionIn("zoom", 0).scale);
+    expect(t.scale).toBeLessThanOrEqual(1.15);
+  });
+  it("a whip transition has no punch-in scale on top of its blur", () => {
+    const t = shotEntry("whip", 0.12, 0);
+    expect(t.scale).toBe(1);
+    expect(t.blurPx).toBeGreaterThan(0);
+  });
+  it("a flash transition has no punch-in either", () => {
+    expect(shotEntry("flash", 0.12, 0.05).scale).toBe(1);
   });
 });

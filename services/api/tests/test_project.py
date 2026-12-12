@@ -241,3 +241,9 @@ def test_not_every_cut_has_a_transition(song, shots):
 def test_length_is_clean(song, shots):
     p = build(song, shots, start=44.32)
     assert p.length == round(p.length, 6)
+
+
+@pytest.mark.parametrize("pack", ["punch", "flash", "cinematic", "minimal"])
+def test_one_hit_per_cut_punch_or_transition_never_both(song, shots, pack):
+    p = build(song, shots, style="hype", pack=pack)
+    assert all(s.punch == 0 for s in p.shots if s.transition_in != "none")
