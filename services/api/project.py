@@ -17,9 +17,9 @@ import config
 from analysis.markers import kicks_snares, snap
 from captions import build_lines
 from config import LIMITS
-from models import (Audio, CaptionStyle, ClipPlan, Effect, EffectType, LookId, Markers, Meta, PackId, Project,
+from models import (Audio, Visual, CaptionStyle, ClipPlan, Effect, EffectType, LookId, Markers, Meta, PackId, Project,
                     Section, Shot, ShotPlacement, SongAnalysis, Style, WordTiming)
-from packs import CAPTION_LOOKS, LOOKS, PACKS
+from packs import CAPTION_LOOKS, LOOKS, PACKS, VISUAL_RAIN
 
 EPS = 1e-6
 LIP_SYNC_TAGS = {"artist_face", "closeup"}
@@ -611,8 +611,16 @@ def build_project(*, job_id: str, clip_id: str, plan: ClipPlan, song: SongAnalys
                                            markers, chorus_starts),
         captions=build_lines(words, s, e), audio=audio, markers=markers,
         meta=Meta(reason=plan.reason, tiktok_caption=plan.tiktok_caption, ai_pick=ai_pick, edited_by="ai"),
+        visual=None if placements else _visual(seed),
     )
     return validate_project(project, song)
+
+
+def _visual(seed: int) -> Visual:
+    """No footage: a music-visualizer reel. The drafts rotate through the styles that are ready."""
+    styles = list(VISUAL_RAIN)
+    style = styles[(seed - 1) % len(styles)]
+    return Visual(style=style, mode="visualizer", rain=VISUAL_RAIN[style])
 
 
 # ---------- validate ----------

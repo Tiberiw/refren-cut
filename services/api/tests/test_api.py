@@ -66,10 +66,6 @@ def test_rejects_wrong_footage_type(client):
     assert "footage" in r.json()["detail"].lower()
 
 
-def test_rejects_missing_footage(client):
-    assert post_job(client, footage=()).status_code == 400
-
-
 def test_rejects_empty_lyrics(client):
     assert post_job(client, lyrics="   ").status_code == 400
 
@@ -232,3 +228,10 @@ def test_demo_is_empty_without_a_finished_demo_job(client, paths):
     (paths / "out").mkdir(parents=True, exist_ok=True)
     (paths / "out" / "demo-job.txt").write_text(job.id, encoding="utf-8")
     assert client.get("/demo").json() == {"job_id": None}
+
+
+def test_accepts_a_job_without_footage(client, paths):
+    """No footage: the job makes music-visualizer reels (tasks/visualizer.md)."""
+    r = post_job(client, footage=())
+    assert r.status_code == 200
+    assert (paths / "data" / r.json()["job_id"] / "footage").is_dir()

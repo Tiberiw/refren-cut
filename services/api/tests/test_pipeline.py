@@ -584,3 +584,13 @@ def test_editing_either_footage_prompt_invalidates_cached_shots(tmp_path, monkey
     after_batch = pipeline.shots_salt()
     (tmp_path / "footage.md").write_text("v2", encoding="utf-8")
     assert len({before, after_batch, pipeline.shots_salt()}) == 3
+
+
+def test_no_footage_makes_4_visualizer_clips(job, paths):
+    for f in (paths / "data" / "j1" / "footage").iterdir():
+        f.unlink()
+    calls = run(job)
+    v = jobs.view(job)
+    assert v.status == "done" and len(v.clips) == 4 and all(c.status == "ready" for c in v.clips)
+    assert all(b["shots"] == [] for b in calls.built)
+    assert any("visualizer" in line.msg for line in v.log)

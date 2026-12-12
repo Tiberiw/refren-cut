@@ -122,6 +122,17 @@ def _all_effects_on() -> dict[str, bool]:
     return {"punch_in": True, "flash": True, "whip": True, "shake": True, "build_zoom": True}
 
 
+VisualStyle = Literal["A", "B", "C", "D", "E", "F"]
+VisualMode = Literal["visualizer", "collage", "overlay"]
+
+
+class Visual(BaseModel):
+    """Music-visualizer mode (tasks/visualizer.md). Style F has no reference yet and is never rendered."""
+    style: VisualStyle = "A"
+    mode: VisualMode = "visualizer"
+    rain: float = Field(default=0.5, ge=0.0, le=1.0)
+
+
 class Project(BaseModel):
     version: int = 0
     job_id: str
@@ -145,6 +156,7 @@ class Project(BaseModel):
     audio: Audio
     markers: Markers = Field(default_factory=Markers)
     meta: Meta = Field(default_factory=Meta)
+    visual: Visual | None = None
 
 
 # ---------- analysis ----------

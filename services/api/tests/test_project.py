@@ -511,3 +511,21 @@ def test_underlit_footage_is_avoided_like_dark_tagged(song):
     colors["night.mp4"] = [[t * 0.5, [18.0, 128.0, 128.0]] for t in range(41)]
     p = build(song, shots, durs=durs, colors=colors)
     assert not any(s.footage == "proxies/night.mp4" for s in p.shots)
+
+
+# ---------- music visualizer (tasks/visualizer.md) ----------
+
+def test_no_footage_builds_a_visualizer(song):
+    p = build(song, [], durs={})
+    assert p.shots == [] and p.visual is not None and p.visual.mode == "visualizer"
+    assert p.visual.style in ("A", "E") and 0 <= p.visual.rain <= 1
+    assert p.captions  # the lyrics are the picture
+
+
+def test_visualizer_drafts_alternate_ready_styles(song):
+    styles = [build(song, [], durs={}, seed=s).visual.style for s in (1, 2, 3, 4)]
+    assert set(styles) == {"A", "E"} and styles[0] != styles[1]
+
+
+def test_footage_projects_have_no_visual(song, shots):
+    assert build(song, shots).visual is None

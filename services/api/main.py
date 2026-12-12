@@ -103,8 +103,7 @@ async def create_job(
         footage_items.append((p.name, None, p))
     for f in footage or []:
         footage_items.append((f.filename or "", await f.read(), None))
-    if not footage_items:
-        raise _bad("Add at least one footage file (.mp4 or .mov)")
+    # No footage is fine: the job makes music-visualizer reels (tasks/visualizer.md).
     for name, _, _ in footage_items:
         if Path(name).suffix.lower() not in FOOTAGE_TYPES:
             raise _bad(f"Footage must be .mp4 or .mov: {name}")

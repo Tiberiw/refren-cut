@@ -371,6 +371,10 @@ def _run(job: jobs.Job, s: Services) -> None:
 
     def footage_task():
         jobs.set_step(job, "footage", "active")
+        if not originals:
+            jobs.log(job, "No footage: making a music visualizer")
+            jobs.set_step(job, "footage", "done")
+            return []
         jobs.log(job, "Watching the footage")
         if s.analyse_footage_file is None:
             shots = s.analyse_footage(s.llm, proxy_maker.wait_all(), debug, workers=4)

@@ -59,3 +59,8 @@ CAPTION_LOOKS: dict[PackId, CaptionStyle] = {
     "minimal": CaptionStyle(font="Bebas Neue", highlight="#39FF14", text="#FFFFFF", outline="#000000",
                             text_case="upper", size_scale=0.85),
 }
+
+
+# Music-visualizer styles that are ready (tasks/visualizer.md), with their default raindrop amount.
+# Keep in step with packages/composition/src/visualizer/styles.ts (ready: true).
+VISUAL_RAIN: dict[str, float] = {"A": 0.75, "E": 0.25}

@@ -47,15 +47,17 @@ describe("New job", () => {
     vi.mocked(api.createJob).mockReset();
   });
 
-  it("Generate stays disabled until song, lyrics and footage are present", async () => {
+  it("Generate needs a song and lyrics; footage is optional (none makes a music visualizer)", async () => {
     await setup();
     const generate = screen.getByRole("button", { name: /Generate/ });
     expect(generate).toHaveProperty("disabled", true);
     drop("drop-song", [song]);
     fireEvent.change(screen.getByLabelText("Lyrics"), { target: { value: "la la" } });
-    expect(generate).toHaveProperty("disabled", true);
+    expect(generate).toHaveProperty("disabled", false);
+    expect(screen.getByText(/No footage: Refrencut makes a music visualizer/)).toBeTruthy();
     drop("drop-footage", [clip]);
     expect(generate).toHaveProperty("disabled", false);
+    expect(screen.queryByText(/No footage: Refrencut makes a music visualizer/)).toBeNull();
   });
 
   it("clip length slider is 20–40 s, default 30", async () => {

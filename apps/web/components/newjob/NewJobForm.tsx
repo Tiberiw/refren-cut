@@ -64,7 +64,7 @@ export function NewJobForm({ onCreated }: { onCreated: (jobId: string) => void }
   }, []);
   useFontFaces(fonts);
 
-  const ready = !!song && lyrics.trim().length > 0 && footage.length > 0 && !busy;
+  const ready = !!song && lyrics.trim().length > 0 && !busy; // no footage → a music visualizer
 
   /** Open the finished demo job (the AI reels). Without one, fill the form from library/: first song,
    *  its matching .txt, all footage. */
@@ -168,6 +168,9 @@ export function NewJobForm({ onCreated }: { onCreated: (jobId: string) => void }
               label="Drop .mp4 or .mov files, or click to browse"
               hint="Short clips are used as they are; long ones are split into their best shots."
             />
+            {footage.length === 0 && song && (
+              <p className="text-xs text-muted">No footage: Refrencut makes a music visualizer from the song and lyrics.</p>
+            )}
             {footage.length > 0 && (
               <div className="flex flex-wrap gap-3">
                 {footage.map((f, i) => (
