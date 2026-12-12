@@ -177,6 +177,22 @@ def test_files_served_from_out(client, paths):
     assert client.get(f"/files/{jid}/../../secret").status_code in (400, 404)
 
 
+def test_download_serves_latest_clip_as_attachment(client, paths):
+    jid = post_job(client).json()["job_id"]
+    (paths / "out" / jid / "c1").mkdir(parents=True)
+    (paths / "out" / jid / "c1" / "clip.mp4").write_bytes(b"final")
+    r = client.get(f"/jobs/{jid}/clips/c1/download")
+    assert r.content == b"final"
+    assert "attachment" in r.headers["content-disposition"]
+    assert f"refrencut-{jid}-c1.mp4" in r.headers["content-disposition"]
+    assert client.get(f"/jobs/{jid}/clips/c9/download").status_code == 404
+
+
+def test_start_pipeline_is_the_real_pipeline():
+    import pipeline
+    assert main.start_pipeline is pipeline.run_job
+
+
 def test_fonts_served(client):
     assert client.get("/fonts.json").json()["fonts"][0]["family"]
     assert client.get("/fonts/Poppins-ExtraBold.ttf").status_code == 200

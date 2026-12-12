@@ -1,0 +1,223 @@
+import json
+from dataclasses import replace
+from pathlib import Path
+
+import pytest
+
+import config
+import jobs
+import pipeline
+from fakes import FakeLlm
+from models import (Adjustment, CaptionStyle, Moment, Project, Section, Shot, SongAnalysis, WordTiming)
+
+FIXTURE = Path(__file__).parent / "fixtures" / "project.json"
+
+
+@pytest.fixture
+def paths(tmp_path, monkeypatch):
+    monkeypatch.setattr(config, "DATA", tmp_path / "data")
+    monkeypatch.setattr(config, "OUT", tmp_path / "out")
+    return tmp_path
+
+
+@pytest.fixture
+def job(paths):
+    jobs.reset()
+    j = jobs.create_job(clip_length=30, caption_style=CaptionStyle(font="Anton"), job_id="j1")
+    d = paths / "data" / "j1"
+    (d / "footage").mkdir(parents=True)
+    (d / "song.mp3").write_bytes(b"ID3")
+    (d / "lyrics.txt").write_text("Ține-mă aproape\nTonight we dance", encoding="utf-8")
+    (d / "footage" / "a.mp4").write_bytes(b"\x00")
+    (d / "footage" / "IMG_1.MOV").write_bytes(b"\x00")
+    return j
+
+
+SONG = SongAnalysis(bpm=120, duration=180, beats=[i * 0.5 for i in range(360)],
+                    beat_positions=[i % 4 + 1 for i in range(360)], downbeats=[i * 2.0 for i in range(90)],
+                    sections=[Section(start=40, end=60, label="chorus"), Section(start=90, end=110, label="chorus")],
+                    peaks=[0.5] * 800)
+MOMENTS = [Moment(start=40, part="chorus", lyric="Ține-mă aproape", energy=0.8),
+           Moment(start=30, part="verse", lyric="Tonight we dance", energy=0.4),
+           Moment(start=90, part="chorus", lyric="Ține-mă aproape", energy=0.9),
+           Moment(start=120, part="bridge", lyric="La la", energy=0.6)]
+PLANS = json.dumps({"clips": [
+    {"why": "w", "part": "chorus", "start": 90, "length": 30, "style": "hype", "prefer_tags": [],
+     "reason": f"Plan reason {i}", "tiktok_caption": "Ține-mă #fyp #muzica #ro"}
+    for i in range(3)] + [
+    {"why": "w", "part": "bridge", "start": 120, "length": 42, "style": "calm", "prefer_tags": [],
+     "reason": "Plan reason 3", "tiktok_caption": "La la #fyp #muzica #ro"}]})
+
+
+def verdict(score):
+    return json.dumps({"score": score, "reason": f"Judge says {score}"})
+
+
+class Calls:
+    def __init__(self):
+        self.built: list[dict] = []
+        self.rendered: list[str] = []
+
+
+def fake_services(calls: Calls, *, llm_answers=None, render_fails=(), align_fails=False, song_fails=False):
+    def build_project(**kw) -> Project:
+        calls.built.append(kw)
+        p = Project.model_validate(json.loads(FIXTURE.read_text(encoding="utf-8")))
+        return p.model_copy(update={"job_id": kw["job_id"], "clip_id": kw["clip_id"], "length": kw["plan"].length,
+                                    "part": kw["plan"].part, "pack": kw["pack"], "look": kw["look"],
+                                    "caption_style": kw["caption_style"],
+                                    "meta": p.meta.model_copy(update={"reason": kw["plan"].reason,
+                                                                      "ai_pick": kw["ai_pick"]})})
+
+    def render_clip(project: Project, out_path: Path) -> Path:
+        if project.clip_id in render_fails:
+            raise RuntimeError("render service down")
+        calls.rendered.append(project.clip_id)
+        out_path.write_bytes(b"mp4")
+        return out_path
+
+    def analyse_song(wav, debug_dir):
+        if song_fails:
+            raise RuntimeError("replicate down")
+        return SONG
+
+    def align_words(audio, text):
+        if align_fails:
+            from analysis.voice import VoiceError
+            raise VoiceError("Lyric timing failed: 500")
+        return [WordTiming(w="Ține-mă", start=40.2, end=40.6, line=0)]
+
+    def touch(src, dst, *a):
+        Path(dst).parent.mkdir(parents=True, exist_ok=True)
+        Path(dst).write_bytes(b"x")
+        return Path(dst)
+
+    return pipeline.Services(
+        llm=FakeLlm(llm_answers if llm_answers is not None else [PLANS] + [verdict(s) for s in (6.0, 9.0, 7.0, 8.0)]),
+        prepare_song=touch,
+        make_proxy=touch,
+        thumbnail=lambda src, t, dst: touch(src, dst),
+        probe_duration=lambda p: 60.0,
+        analyse_song=analyse_song,
+        analyse_song_fallback=lambda wav: SONG.model_copy(update={"sections": []}),
+        waveform_peaks=lambda wav: [0.1, 0.9, 0.4],
+        song_energy=lambda wav: [0.5] * 180,
+        isolate_vocals=lambda wav, dst: wav,
+        align_words=align_words,
+        vocal_peaks=lambda p: [41.0],
+        analyse_footage=lambda llm, files, debug_dir, workers=1: [
+            Shot(id=f"{f.stem}-1", footage=f.name, start=0, end=3, score=0.8, tags=["crowd"]) for f in files],
+        ensure_chorus=lambda song, words, lines: song,
+        find_moments=lambda song, words, energy: MOMENTS,
+        assign_pack=lambda i: (["punch", "flash", "cinematic", "minimal"][i % 4],
+                               ["punchy", "cold", "film", "warm"][i % 4]),
+        looks=lambda: {"warm": Adjustment(temperature=0.2)},
+        build_project=build_project,
+        render_clip=render_clip,
+    )
+
+
+def run(job, **kw):
+    calls = Calls()
+    pipeline.run_job_sync(job, fake_services(calls, **kw))
+    return calls
+
+
+def test_fake_run_makes_4_ready_clips(job):
+    run(job)
+    v = jobs.view(job)
+    assert v.status == "done"
+    assert len(v.clips) == 4 and all(c.status == "ready" for c in v.clips)
+    assert all(c.video_url and c.video_url.endswith(f"/files/j1/{c.clip_id}/clip.mp4?v=0") for c in v.clips)
+
+
+def test_clip_4_is_ai_pick(job):
+    calls = run(job)
+    assert [kw["ai_pick"] for kw in calls.built] == [False, False, False, True]
+    c4 = job.clips["c4"]
+    assert c4.ai_pick and c4.length == 42
+
+
+def test_each_clip_gets_its_own_pack_and_look(job):
+    calls = run(job)
+    assert len({(kw["pack"], kw["look"]) for kw in calls.built}) == 4
+    assert all(kw["caption_style"].font == "Anton" for kw in calls.built)
+
+
+def test_judged_and_sorted_after_all(job):
+    run(job)
+    v = jobs.view(job)
+    assert v.sorted is True
+    assert [c.score for c in v.clips] == [9.0, 8.0, 7.0, 6.0]
+    assert v.clips[0].reason == "Judge says 9.0"
+
+
+def test_judge_failure_keeps_planner_reason(job):
+    run(job, llm_answers=[PLANS] + ["bad"] * 8)
+    v = jobs.view(job)
+    assert v.status == "done" and all(c.score is None for c in v.clips)
+    assert v.clips[0].reason.startswith("Plan reason")
+
+
+def test_song_analysis_failure_uses_fallback(job):
+    run(job, song_fails=True)
+    assert jobs.view(job).status == "done"
+    assert any("fallback" in line.msg.lower() for line in job.log)
+
+
+def test_alignment_failure_continues_without_captions(job):
+    calls = run(job, align_fails=True)
+    assert jobs.view(job).status == "done"
+    assert all(kw["words"] == [] for kw in calls.built)
+    assert any("Lyric timing failed" in line.msg for line in job.log)
+
+
+def test_render_failure_marks_only_that_clip_failed(job):
+    run(job, render_fails={"c2"})
+    v = jobs.view(job)
+    assert v.status == "done"
+    assert {c.clip_id: c.status for c in v.clips}["c2"] == "failed"
+    assert sum(c.status == "ready" for c in v.clips) == 3
+
+
+def test_all_renders_failing_fails_the_job(job):
+    run(job, render_fails={"c1", "c2", "c3", "c4"})
+    v = jobs.view(job)
+    assert v.status == "failed" and v.error
+
+
+def test_steps_all_done_and_log_per_step(job):
+    run(job)
+    assert all(s.state == "done" for s in job.steps)
+    text = " ".join(line.msg for line in job.log)
+    for phrase in ("Tempo 120 BPM", "Chorus", "shots", "Plan", "Rendered", "Scored"):
+        assert phrase in text
+
+
+def test_project_files_written(job, paths):
+    run(job)
+    d = paths / "out" / "j1" / "c1"
+    assert (d / "project.v0.json").read_text(encoding="utf-8") == (d / "project.json").read_text(encoding="utf-8")
+    assert (d / "clip.mp4").exists()
+
+
+def test_analysis_cached_for_editor(job, paths):
+    run(job)
+    a = paths / "out" / "j1" / "analysis"
+    for name in ("song", "words", "shots", "moments", "vocal_peaks", "footage_durations"):
+        assert (a / f"{name}.json").exists()
+
+
+def test_job_view_has_song_shots_moments_looks(job):
+    run(job)
+    v = jobs.view(job)
+    assert v.song and v.song.peaks == [0.1, 0.9, 0.4] and v.song.sections
+    assert {s.footage for s in v.shots} == {"a.mp4", "IMG_1.mp4"}
+    assert v.shots[0].thumb_url.endswith(f"/files/j1/thumbs/{v.shots[0].id}.jpg")
+    assert len(v.moments) == 4
+    assert "warm" in v.looks
+
+
+def test_proxies_named_mp4(job, paths):
+    run(job)
+    assert sorted(p.name for p in (paths / "out" / "j1" / "proxies").iterdir()) == ["IMG_1.mp4", "a.mp4"]

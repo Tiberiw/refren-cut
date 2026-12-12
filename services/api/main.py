@@ -13,6 +13,7 @@ from pydantic import ValidationError
 import config
 import jobs
 import lyrics as lyrics_mod
+import pipeline
 from models import CaptionStyle, JobView
 
 SONG_TYPES = {".wav", ".mp3"}
@@ -27,9 +28,7 @@ app.add_middleware(
 )
 
 
-async def start_pipeline(job: jobs.Job) -> None:
-    """Replaced by pipeline.run_job once the pipeline exists (Task 16)."""
-    return None
+start_pipeline = pipeline.run_job   # tests replace this with a no-op
 
 
 def _bad(msg: str, code: int = 400) -> HTTPException:
@@ -136,6 +135,14 @@ def get_job(job_id: str) -> JobView:
     if not job:
         raise _bad("Job not found", 404)
     return jobs.view(job)
+
+
+@app.get("/jobs/{job_id}/clips/{clip_id}/download")
+def download_clip(job_id: str, clip_id: str) -> FileResponse:
+    p = _safe_child(config.OUT / job_id, f"{clip_id}/clip.mp4")
+    if not p.is_file():
+        raise _bad("Clip not found", 404)
+    return FileResponse(p, media_type="video/mp4", filename=f"refrencut-{job_id}-{clip_id}.mp4")
 
 
 @app.get("/library")
