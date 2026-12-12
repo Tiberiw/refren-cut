@@ -197,6 +197,28 @@ class Moment(BaseModel):
     energy: float
 
 
+# ---------- TikTok benchmark ----------
+
+class TikTokVideo(BaseModel):
+    id: str
+    url: str = ""
+    author: str = ""
+    caption: str = ""
+    hashtags: list[str] = []
+    views: int = 0
+    likes: int = 0
+    shares: int = 0
+    comments: int = 0
+    saves: int = 0
+    duration: float = 0.0
+    sound: str = ""
+    posted: str = ""
+    video_src: str | None = None    # Apify download URL
+    cover_src: str | None = None
+    mp4: str | None = None          # file name in the scan folder once downloaded
+    cover: str | None = None
+
+
 # ---------- planner ----------
 
 class ClipPlan(BaseModel):

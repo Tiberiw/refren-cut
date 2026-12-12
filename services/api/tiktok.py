@@ -1,0 +1,113 @@
+"""TikTok via Apify (clockworks/tiktok-scraper): top videos for sounds, @artists, #hashtags or search words,
+with their stats, MP4 and cover. Used by benchmark.py; never called inside a job."""
+
+import re
+from pathlib import Path
+
+import httpx
+
+import config
+from models import TikTokVideo
+
+APIFY = "https://api.apify.com/v2"
+TIMEOUT = 300.0          # run-sync waits at most 5 minutes on Apify's side
+
+
+class TikTokError(RuntimeError):
+    pass
+
+
+def parse_query(q: str) -> dict:
+    """'#tag @artist https://www.tiktok.com/music/... words' → the actor's input lists."""
+    hashtags, profiles, music, words = [], [], [], []
+    for tok in q.split():
+        if tok.startswith("#") and len(tok) > 1:
+            hashtags.append(tok[1:])
+        elif tok.startswith("@") and len(tok) > 1:
+            profiles.append(tok[1:])
+        elif re.match(r"https?://(www\.)?tiktok\.com/music/", tok):
+            music.append(tok)
+        else:
+            words.append(tok)
+    return {"hashtags": hashtags, "profiles": profiles, "musicURLs": music,
+            "searchQueries": [" ".join(words)] if words else []}
+
+
+def apify_input(q: str, n: int, country: str = "RO") -> dict:
+    parsed = parse_query(q)
+    sources = sum(len(v) for v in parsed.values()) or 1
+    return {**parsed, "resultsPerPage": max(1, -(-n // sources)), "shouldDownloadVideos": True,
+            "shouldDownloadCovers": True, "proxyCountryCode": country}
+
+
+def _int(v) -> int:
+    try:
+        return int(float(v))
+    except (TypeError, ValueError):
+        return 0
+
+
+def normalise(item: dict) -> TikTokVideo | None:
+    stats = item.get("stats") or {}
+
+    def count(key: str) -> int:
+        return _int(item.get(key, stats.get(key)))
+
+    vid, views = str(item.get("id") or ""), count("playCount")
+    if not vid or views <= 0:
+        return None
+    meta, music = item.get("videoMeta") or {}, item.get("musicMeta") or {}
+    sound = " — ".join(x for x in (music.get("musicName"), music.get("musicAuthor")) if x)
+    media = item.get("mediaUrls") or []
+    return TikTokVideo(
+        id=vid, url=item.get("webVideoUrl") or "", author=(item.get("authorMeta") or {}).get("name") or "",
+        caption=item.get("text") or "",
+        hashtags=[h.get("name", "") if isinstance(h, dict) else str(h) for h in item.get("hashtags") or []],
+        views=views, likes=count("diggCount"), shares=count("shareCount"), comments=count("commentCount"),
+        saves=count("collectCount"), duration=float(meta.get("duration") or 0), sound=sound,
+        posted=item.get("createTimeISO") or "", video_src=media[0] if media else None,
+        cover_src=meta.get("originalCoverUrl") or meta.get("coverUrl"),
+    )
+
+
+def fetch(q: str, n: int, *, country: str = "RO", client: httpx.Client | None = None) -> list[TikTokVideo]:
+    if not config.APIFY_TOKEN:
+        raise TikTokError("APIFY_TOKEN is missing in .env")
+    client = client or httpx.Client(timeout=TIMEOUT + 30)
+    url = f"{APIFY}/acts/{config.APIFY_ACTOR}/run-sync-get-dataset-items"
+    try:
+        r = client.post(url, json=apify_input(q, n, country),
+                        headers={"Authorization": f"Bearer {config.APIFY_TOKEN}"}, timeout=TIMEOUT + 30)
+    except httpx.HTTPError as e:
+        raise TikTokError(f"Apify did not answer: {e}") from e
+    if r.status_code >= 400:
+        raise TikTokError(f"Apify answered {r.status_code}: {r.text[:200]}")
+    items = r.json()
+    if not isinstance(items, list):
+        raise TikTokError("Apify answered something that is not a list of videos")
+    videos = [v for v in (normalise(i) for i in items if isinstance(i, dict)) if v]
+    seen: set[str] = set()
+    return [v for v in videos if not (v.id in seen or seen.add(v.id))][:n]
+
+
+def _get(client: httpx.Client, url: str, dst: Path) -> bool:
+    try:
+        r = client.get(url, follow_redirects=True, timeout=60)
+    except httpx.HTTPError:
+        return False
+    if r.status_code >= 400 or not r.content:
+        return False
+    dst.write_bytes(r.content)
+    return True
+
+
+def download(v: TikTokVideo, folder: Path, *, client: httpx.Client | None = None) -> TikTokVideo:
+    """MP4 and cover into `folder`; a dead link leaves that field None."""
+    client = client or httpx.Client()
+    folder.mkdir(parents=True, exist_ok=True)
+    mp4 = cover = None
+    if v.video_src and _get(client, v.video_src, folder / f"{v.id}.mp4"):
+        mp4 = f"{v.id}.mp4"
+    if v.cover_src and _get(client, v.cover_src, folder / f"{v.id}.jpg"):
+        cover = f"{v.id}.jpg"
+    return v.model_copy(update={"mp4": mp4, "cover": cover})
