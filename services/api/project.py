@@ -24,7 +24,11 @@ _BEAT_FX: dict[EffectType, tuple[float, float]] = {  # (duration, intensity)
     "punch_in": (0.3, 0.6), "whip": (0.25, 0.6), "flash": (0.1, 0.5),
 }
 SHAKE_DURATION, SHAKE_INTENSITY = 0.2, 0.5
-ONE_HIT_GAP = 0.12  # two hits closer than this count as the same beat
+ONE_HIT_GAP = 0.12  # fallback when the clip has no beats: two hits closer than this count as the same beat
+FILE_SHARE_PENALTY = 0.6  # score lost at 100% of the clip so far from one file, so one file can't take over
+SAME_KIND_BONUS = 0.2  # concert vs other footage: a clip stays with its opening shot's kind when scores are close
+BAD_TAGS = {"dark", "blurry"}
+CONCERT_TAGS = {"stage", "crowd"}
 
 
 def _clamp(v: float, lo: float, hi: float) -> float:
@@ -138,13 +142,27 @@ def _fill(slots: list[float], shots: list[Shot], durations: dict[str, float], pr
     def can_slow(s: Shot) -> bool:
         return not (set(s.tags) & LIP_SYNC_TAGS)
 
-    def rank(s: Shot) -> tuple[bool, float]:
-        return (bool(set(s.tags) & prefer), s.score)
+    file_uses: dict[str, int] = {}
+
+    def concert(s: Shot) -> bool:
+        return bool(set(s.tags) & CONCERT_TAGS)
+
+    def rank(s: Shot) -> tuple[bool, bool, bool, float]:
+        # Never the previous shot's file when another fits (back-to-back pieces read as one long shot),
+        # no dark/blurry shot when a clean one fits, then the plan's tags, then score: minus the file's share
+        # of the clip so far, plus a bonus for the opening shot's kind (concert or not) so the clip stays
+        # visually consistent.
+        prev = picks[-1].shot.footage if picks else None
+        share = file_uses.get(s.footage, 0) / len(picks) if picks else 0.0
+        same_kind = bool(picks) and concert(s) == concert(picks[0].shot)
+        return (s.footage != prev, not (set(s.tags) & BAD_TAGS), bool(set(s.tags) & prefer),
+                s.score - FILE_SHARE_PENALTY * share + (SAME_KIND_BONUS if same_kind else 0.0))
 
     def take(s: Shot, ref: str, a: float, slot: float, speed: float) -> None:
         speed = _clamp(speed, 0.5, 1.0)
         pool.use(s.footage, a, a + slot * speed)
         used_refs.add(ref)
+        file_uses[s.footage] = file_uses.get(s.footage, 0) + 1
         picks.append(_Pick(ref=ref, shot=s, start=a, speed=speed))
 
     def free_len(s: Shot) -> tuple[float, float, float]:
@@ -169,14 +187,16 @@ def _fill(slots: list[float], shots: list[Shot], durations: dict[str, float], pr
         cands = [(free_len(s), s) for s in shots if s.id not in used_refs and can_slow(s)]
         cands = [(f, s) for f, s in cands if f[2] >= slot * 0.5 - EPS]
         if cands:
-            (a, _, n), s = max(cands, key=lambda c: c[0][2])
+            prev = picks[-1].shot.footage if picks else None
+            (a, _, n), s = max(cands, key=lambda c: (c[1].footage != prev, c[0][2]))
             take(s, s.id, a, slot, n / slot)
             continue
         # c) the unused remainder of a shot already used (a different footage moment)
         cands = [(free_len(s), s) for s in shots]
         cands = [(f, s) for f, s in cands if f[2] >= slot - EPS or (can_slow(s) and f[2] >= slot * 0.5 - EPS)]
         if cands:
-            (a, _, n), s = max(cands, key=lambda c: (c[0][2], c[1].score))
+            prev = picks[-1].shot.footage if picks else None
+            (a, _, n), s = max(cands, key=lambda c: (c[1].footage != prev, c[0][2], c[1].score))
             remainder_n[s.id] = remainder_n.get(s.id, 0) + 1
             # same slow-down as everything else when footage is short, so it doesn't run out early
             speed = (factor if n >= slot * factor - EPS else n / slot) if can_slow(s) else 1.0
@@ -211,8 +231,12 @@ def _effects(pack_id: PackId, length: float, cuts: list[float], markers: Markers
     hits: list[float] = [0.0] + cuts  # every cut already carries a punch-in / transition
     out: list[tuple[float, EffectType, float, float]] = []
 
+    # One hit per beat: two hits (cut, beat effect, shake) are at least one beat apart.
+    gaps = [b - a for a, b in zip(markers.beats, markers.beats[1:])]
+    min_gap = sorted(gaps)[len(gaps) // 2] - 0.02 if gaps else ONE_HIT_GAP
+
     def free_beat(t: float) -> bool:
-        return all(abs(t - h) >= ONE_HIT_GAP for h in hits)
+        return all(abs(t - h) >= min_gap for h in hits)
 
     chorus = [s for s in markers.sections if s.label == "chorus"]
     if pack.beat_effects:

@@ -16,6 +16,8 @@ What makes a music clip catchy, written as rules. The prompts in `services/api/p
 - Prefer: artist singing (mouth visible on the hook), crowd reacting, close-ups, movement.
 - Avoid: dark, blurry or empty frames, logos of other brands, long static wide shots.
 - No footage moment repeats inside one clip.
+- Never two pieces of the same file back to back (they read as one long shot), and no file takes over a clip.
+- Stay with the opening shot's kind (concert vs vlog/studio) when scores are close; don't alternate every cut.
 - Crop to 9:16 around the subject. If no subject is found, centre crop; blurred-background fill as last resort.
 
 ## Effects

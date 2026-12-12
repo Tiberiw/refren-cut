@@ -247,3 +247,74 @@ def test_length_is_clean(song, shots):
 def test_one_hit_per_cut_punch_or_transition_never_both(song, shots, pack):
     p = build(song, shots, style="hype", pack=pack)
     assert all(s.punch == 0 for s in p.shots if s.transition_in != "none")
+
+
+def _one_strong_file_shots() -> list[Shot]:
+    """One concert file scores higher than everything else everywhere (the real job's failure mode)."""
+    out = []
+    for f, score in (("hero.mp4", 0.9), ("b.mp4", 0.6), ("c.mp4", 0.55), ("d.mp4", 0.5)):
+        for i in range(40):
+            out.append(Shot(id=f"{f[:-4]}-{i}", footage=f, start=i * 4.0, end=i * 4.0 + 4.0, score=score,
+                            subject_x=0.5, tags=["stage"]))
+    return out
+
+
+DURS4 = {f: 160.0 for f in ("hero.mp4", "b.mp4", "c.mp4", "d.mp4")}
+
+
+@pytest.mark.parametrize("style", ["calm", "normal", "hype"])
+def test_same_file_never_back_to_back(song, style):
+    p = build(song, _one_strong_file_shots(), style=style, durs=DURS4)
+    files = [s.footage for s in p.shots]
+    assert all(a != b for a, b in zip(files, files[1:])), files
+
+
+def test_one_file_does_not_take_over_the_clip(song):
+    p = build(song, _one_strong_file_shots(), style="hype", durs=DURS4)
+    hero = sum(1 for s in p.shots if s.footage == "proxies/hero.mp4")
+    assert hero <= len(p.shots) / 2 + 1
+
+
+def test_best_shot_still_opens_the_clip(song):
+    p = build(song, _one_strong_file_shots(), style="hype", durs=DURS4)
+    assert p.shots[0].footage == "proxies/hero.mp4"
+
+
+@pytest.mark.parametrize("pack", ["punch", "flash"])
+def test_hits_at_least_one_beat_apart(song, shots, pack):
+    """Rule: one hit per beat. Cuts (punch-in or transition), beat effects and shakes never land within
+    one beat of each other. The test song is 120 BPM: one beat = 0.5 s; cuts every 2 s from 48.32."""
+    peaks = [48.32 + x for x in (2.25, 3.0, 5.8, 7.0, 9.1)]  # some just after a cut, some free
+    p = build(song, shots, pack=pack, vocal_peaks=peaks)
+    hits = sorted([e.t for e in p.effects if e.type != "build_zoom"] + [s.clip_t for s in p.shots])
+    gaps = [round(b - a, 3) for a, b in zip(hits, hits[1:])]
+    assert min(gaps) >= 0.5 - 1e-3, gaps
+    assert any(e.type == "shake" for e in p.effects)  # free peaks still get their shake
+
+
+def _mixed_shots() -> list[Shot]:
+    """Concert files (stage) and vlog files; one dark concert file scores high; vlog scores a bit higher."""
+    out = []
+    spec = [("hero.mp4", 0.9, ["stage", "artist_face"]), ("dark.mp4", 0.8, ["stage", "dark"]),
+            ("c2.mp4", 0.6, ["stage", "crowd"]), ("c3.mp4", 0.6, ["crowd"]),
+            ("v1.mp4", 0.65, ["vlog", "artist_face"]), ("v2.mp4", 0.65, ["selfie"])]
+    for f, score, tags in spec:
+        for i in range(40):
+            out.append(Shot(id=f"{f[:-4]}-{i}", footage=f, start=i * 4.0, end=i * 4.0 + 4.0, score=score,
+                            subject_x=0.5, tags=tags))
+    return out
+
+
+DURS6 = {f: 160.0 for f in ("hero.mp4", "dark.mp4", "c2.mp4", "c3.mp4", "v1.mp4", "v2.mp4")}
+
+
+def test_dark_or_blurry_only_when_nothing_else_fits(song):
+    p = build(song, _mixed_shots(), style="hype", durs=DURS6)
+    assert not any(s.footage == "proxies/dark.mp4" for s in p.shots)
+
+
+def test_clip_stays_with_the_opening_shots_kind(song):
+    """The opener is a concert shot: concert files win over slightly better-scored vlog files."""
+    p = build(song, _mixed_shots(), style="hype", durs=DURS6)
+    vlog = sum(1 for s in p.shots if s.footage in ("proxies/v1.mp4", "proxies/v2.mp4"))
+    assert vlog <= len(p.shots) // 4, [s.footage for s in p.shots]
