@@ -66,6 +66,7 @@ This section is the source for the effects prompt (`services/api/prompts/effects
 
 ## Variants
 - A job makes 4 clips. Clips 1–3 use the user's length (20–40 s); clip 4 is the AI's pick (20–50 s, the length follows the chosen section).
+- **A length is a maximum, never exceeded** (sections differ in length). The clip ends on the last downbeat before it, or where a section ends in the last 8 s before it; never shorter than 20 s.
 - Clips differ in part of the song (pre-chorus + chorus, chorus, hook, verse, bridge), style (calm/normal/hype), effect pack and colour look. At most 3 of the 4 clips use the same part.
 - A **transition on every other cut that lands on a downbeat**; a **shake on a cut that lands on a sung syllable**, at most once per bar. Other cuts stay straight.
 - Effect packs: punch (zoom transitions, shake, build-up zoom), flash (flash and whip transitions alternating, shake, rare snare hit), cinematic (a zoom on every other double bar, no shake, build-up zoom), minimal (straight cuts). Each pack has its own look. **Don't overuse effects**: no punch-in bounce on cuts, at most one effect or transition per beat. No effect is mandatory.

@@ -141,8 +141,12 @@ def cut_times(song: SongAnalysis, start: float, end: float, style: Style, sectio
     return [t for t, _ in cut_plan(song, start, end, style, sections)]
 
 
+SECTION_END_S = 8.0  # a section ending this close before the length limit ends the clip there
+
+
 def fit_window(song: SongAnalysis, start: float, length: float) -> tuple[float, float]:
-    """Start and end on downbeats, inside the song. Too close to the end → start moves earlier by whole bars."""
+    """Start and end on downbeats, inside the song; `length` is a maximum. Too close to the end → start moves
+    earlier by whole bars."""
     grid = song.downbeats or song.beats
     lo, hi = LIMITS["user_length"][0], LIMITS["ai_length"][1]
     length = _clamp(length, lo, hi)
@@ -155,12 +159,16 @@ def fit_window(song: SongAnalysis, start: float, length: float) -> tuple[float, 
     if s + length > last + EPS:
         fits = [d for d in grid if d + length <= last + EPS]
         s = fits[-1] if fits else grid[0]
+    # The length is a maximum (sections differ in length): end on the last downbeat at or before it,
+    # or where a section ends in the last SECTION_END_S before it, so the clip ends cleanly with the part.
     after = [d for d in inside if d > s + EPS]
-    e = snap(s + length, after) if after else song.duration
-    if e - s < lo - EPS:
+    fits = [d for d in after if lo - EPS <= d - s <= length + EPS]
+    if not fits:
         longer = [d for d in after if d - s >= lo - EPS]
-        e = longer[0] if longer else min(song.duration, s + lo)
-    return s, e
+        return s, longer[0] if longer else min(song.duration, s + lo)
+    ends = [snap(x.end, fits) for x in song.sections
+            if max(lo, length - SECTION_END_S) - EPS <= x.end - s <= length + EPS]
+    return s, max(ends) if ends else fits[-1]
 
 
 # ---------- shot filling ----------

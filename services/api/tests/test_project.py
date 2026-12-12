@@ -630,3 +630,16 @@ def test_a_trend_plan_cuts_slower_than_our_style(song, shots):
                           footage_durations=DURS, vocal_peaks=[], caption_style=None, pack="punch", look="punchy",
                           seed=4, ai_pick=True, hats=[])
     assert len(trend.shots) < len(ours.shots) / 2
+
+
+# ---------- length is a maximum ----------
+
+@pytest.mark.parametrize("start,length", [(48.9, 29), (16.32, 31), (100.0, 25), (0.32, 40), (150.0, 30), (48.32, 29.5)])
+def test_the_length_is_a_maximum_never_exceeded(song, start, length):
+    s, e = fit_window(song, start, length)
+    assert e - s <= length + 1e-6 and e - s >= 20 - 1e-6 and e in song.downbeats
+
+
+def test_the_clip_ends_where_a_section_ends_near_the_limit(song):
+    s, e = fit_window(song, 96.32, 34)      # chorus 96.32, bridge ends 128.32 (32 s in)
+    assert (s, e) == (96.32, 128.32)
