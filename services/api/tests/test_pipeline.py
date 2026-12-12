@@ -60,7 +60,7 @@ class Calls:
 
 
 def fake_services(calls: Calls, *, llm_answers=None, render_fails=(), align_fails=False, song_fails=False,
-                  make_symbol=None):
+                  make_symbol=None, footage_seconds=60.0):
     def build_project(**kw) -> Project:
         calls.built.append(kw)
         p = Project.model_validate(json.loads(FIXTURE.read_text(encoding="utf-8")))
@@ -100,7 +100,7 @@ def fake_services(calls: Calls, *, llm_answers=None, render_fails=(), align_fail
         prepare_song=touch,
         make_proxy=touch,
         thumbnail=lambda src, t, dst: touch(src, dst),
-        probe_duration=lambda p: 60.0,
+        probe_duration=lambda p: footage_seconds,
         analyse_song=analyse_song,
         analyse_song_fallback=lambda wav: SONG.model_copy(update={"sections": []}),
         waveform_peaks=lambda wav: [0.1, 0.9, 0.4],
@@ -643,3 +643,22 @@ def test_the_job_visualizer_picks_reach_every_draft(job, paths):
     job.visual_styles, job.symbol_placement = ["C"], "behind"
     calls = run(job)
     assert all(b["visual_styles"] == ["C"] and b["symbol_placement"] == "behind" for b in calls.built)
+
+
+def test_under_20s_of_footage_makes_the_generated_visualizer_without_watching_it(job, paths):
+    watched, made = [], []
+
+    def make_symbol(llm, lyrics, out_dir, debug_dir):
+        made.append(1)
+        return None
+
+    calls = Calls()
+    services = fake_services(calls, make_symbol=make_symbol, footage_seconds=6.0)  # 2 files × 6 s = 12 s
+    orig = services.analyse_footage
+    services.analyse_footage = lambda *a, **kw: watched.append(1) or orig(*a, **kw)
+    pipeline.run_job_sync(job, services)
+    v = jobs.view(job)
+    assert v.status == "done" and all(c.status == "ready" for c in v.clips)
+    assert watched == [] and made == [1]
+    assert all(b["shots"] == [] for b in calls.built)
+    assert any("Less than 20 s of footage" in l.msg for l in v.log)

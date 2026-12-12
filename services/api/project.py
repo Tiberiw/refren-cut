@@ -554,7 +554,8 @@ def _markers(song: SongAnalysis, s: float, e: float, vocal_peaks: list[float]) -
                    vocal_peaks=win(sorted(vocal_peaks)), sections=sections)
 
 
-COLLAGE_UNDER_S = 50.0  # less usable footage than this: a slow collage instead of the beat-cut edit
+GENERATED_UNDER_S = 20.0  # less footage than this (or none): the 16:9 generated-image visualizer, clips unused
+COLLAGE_UNDER_S = 40.0  # 20-40 s: a slow 9:16 collage; 40 s or more: the normal edit (both with the live lyrics)
 COLLAGE_BARS = 2  # one clip per 2 bars: slow, no harsh random cuts
 FADE_S = 0.6  # crossfade length; keep in step with packages/composition/src/timing.ts
 
@@ -568,11 +569,12 @@ def build_project(*, job_id: str, clip_id: str, plan: ClipPlan, song: SongAnalys
     s, e = fit_window(song, plan.start, plan.length)
     length = round(e - s, 6)
     usable = sum(footage_durations.get(f, 0.0) for f in {sh.footage for sh in shots})
-    if not shots:  # no footage: the music visualizer
+    mode: str | None
+    if not shots or usable < GENERATED_UNDER_S:  # no or too little footage: the generated 16:9 visualizer
         placements, shake_at, mode = [], [], "visualizer"
-    elif usable < COLLAGE_UNDER_S:  # little footage: a slow collage of every clip with the live lyrics on top
+    elif usable < COLLAGE_UNDER_S:  # 20-40 s: a slow collage of every clip with the live lyrics on top
         placements, shake_at, mode = _collage(song, s, e, length, shots, footage_durations, seed), [], "collage"
-    else:  # the beat-cut edit, with the visualizer's live lyrics as an overlay
+    else:  # enough footage: the beat-cut edit with the visualizer's live lyrics as an overlay
         placements, shake_at = _beat_cut_edit(job_id, plan, song, s, e, length, words, shots, footage_durations,
                                               colors, hats, pack, seed)
         mode = "overlay"
@@ -580,7 +582,7 @@ def build_project(*, job_id: str, clip_id: str, plan: ClipPlan, song: SongAnalys
     chorus_starts = [x.start - s for x in song.sections if x.label == "chorus"]
     rng = random.Random(seed)
     audio = Audio(src="song.wav", fade_in=rng.choice([0.0, 0.4]), fade_out=rng.choice([0.0, 0.8]))
-    effects = [] if mode == "collage" else _effects(pack, length, shake_at,
+    effects = [] if mode in ("collage", "visualizer") else _effects(pack, length, shake_at,
                                                     [x.clip_t for x in placements if x.transition_in != "none"],
                                                     markers, chorus_starts)
     project = Project(
@@ -590,7 +592,8 @@ def build_project(*, job_id: str, clip_id: str, plan: ClipPlan, song: SongAnalys
         shots=placements, effects=effects,
         captions=build_lines(words, s, e), audio=audio, markers=markers,
         meta=Meta(reason=plan.reason, tiktok_caption=plan.tiktok_caption, ai_pick=ai_pick, edited_by="ai"),
-        visual=_visual(seed, visual_styles, symbol_placement, mode),
+        visual=_visual(seed, visual_styles, symbol_placement, mode) if mode else None,
+        **({"width": 1920, "height": 1080} if mode == "visualizer" else {}),
     )
     return validate_project(project, song)
 

@@ -590,11 +590,31 @@ def test_collage_spreads_a_clips_pieces_and_stays_inside_the_file(song):
     assert all(s.footage_start + (s.length + FADE_S) * s.speed <= 20.0 + 1e-6 for s in p.shots[:-1])
 
 
-def test_enough_footage_keeps_the_normal_edit_with_the_lyric_overlay(song, shots):
+def test_40s_or_more_of_footage_is_the_normal_edit_with_the_lyric_overlay(song, shots):
     p = build(song, shots)  # 2 × 180 s of footage
-    assert p.visual is not None and p.visual.mode == "overlay"
+    assert p.visual is not None and p.visual.mode == "overlay" and (p.width, p.height) == (1080, 1920)
     assert not any(s.transition_in == "fade" for s in p.shots)
-    assert len(p.shots) > 15  # still the fast beat-cut edit
+    assert len(p.shots) > 15  # the fast beat-cut edit
+
+
+def test_20_to_40s_of_footage_is_a_collage_in_9_16(song):
+    shots, durs = _few(5, 7.0)  # 35 s
+    p = build(song, shots, durs=durs)
+    assert p.visual.mode == "collage" and (p.width, p.height) == (1080, 1920)
+    shots, durs = _few(5, 9.0)  # 45 s: enough for the normal edit
+    assert build(song, shots, durs=durs).visual.mode == "overlay"
+
+
+def test_under_20s_of_footage_is_a_generated_16_9_visualizer_without_the_clips(song):
+    shots, durs = _few(2, 8.0)  # 16 s
+    p = build(song, shots, durs=durs)
+    assert p.visual.mode == "visualizer" and p.shots == []
+    assert (p.width, p.height) == (1920, 1080)
+
+
+def test_no_footage_is_16_9(song):
+    p = build(song, [], durs={})
+    assert (p.width, p.height) == (1920, 1080) and p.visual.mode == "visualizer"
 
 
 def test_collage_order_changes_every_pass(song):

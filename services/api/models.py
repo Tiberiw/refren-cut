@@ -3,7 +3,7 @@
 import re
 from typing import Literal
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 
 from config import FONT_POOL
 
@@ -142,8 +142,8 @@ class Project(BaseModel):
     song_start: float
     length: float
     fps: Literal[30] = 30
-    width: Literal[1080] = 1080
-    height: Literal[1920] = 1920
+    width: Literal[1080, 1920] = 1080  # 1080×1920 clips; 1920×1080 only for the generated 16:9 visualizer
+    height: Literal[1920, 1080] = 1920
     part: Part
     style: Style
     pack: PackId
@@ -159,6 +159,12 @@ class Project(BaseModel):
     markers: Markers = Field(default_factory=Markers)
     meta: Meta = Field(default_factory=Meta)
     visual: Visual | None = None
+
+    @model_validator(mode="after")
+    def _frame(self) -> "Project":
+        if (self.width, self.height) not in ((1080, 1920), (1920, 1080)):
+            raise ValueError("A project is 1080×1920, or 1920×1080 for the generated visualizer")
+        return self
 
 
 # ---------- analysis ----------
