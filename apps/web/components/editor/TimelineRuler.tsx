@@ -14,7 +14,7 @@ export function TimelineRuler({ length, pxPerSec, onScrub }: {
   };
   return (
     <div
-      className="relative h-6 cursor-pointer border-b border-subtle"
+      className="relative h-6 cursor-pointer select-none border-b border-subtle"
       style={{ width: length * pxPerSec }}
       onPointerDown={(e) => {
         e.currentTarget.setPointerCapture(e.pointerId);

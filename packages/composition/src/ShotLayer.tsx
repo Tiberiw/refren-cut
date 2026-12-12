@@ -1,6 +1,6 @@
 import React from "react";
 import { AbsoluteFill, OffthreadVideo, Sequence, useCurrentFrame, useVideoConfig } from "remotion";
-import { coverScale, objectPosition, shotEntry, type Transform } from "./timing";
+import { coverScale, objectPosition, shotEntry, shotSequence, type Transform } from "./timing";
 import type { ShotPlacement } from "./types";
 
 export function transformCss(t: Transform, width: number): React.CSSProperties {
@@ -38,11 +38,9 @@ export const ShotLayer: React.FC<{ shots: ShotPlacement[]; assetBase: string; as
   return (
     <AbsoluteFill style={{ backgroundColor: "black" }}>
       {shots.map((s) => {
-        const from = Math.round(s.clip_t * fps);
-        const to = Math.round((s.clip_t + s.length) * fps);
         const src = `${assetBase}/${s.footage}`;
         return (
-          <Sequence key={s.id} from={from} durationInFrames={Math.max(1, to - from)} layout="none">
+          <Sequence key={s.id} {...shotSequence(s, fps)}>
             <Shot shot={s} src={src} aspect={aspects[src] ?? 16 / 9} />
           </Sequence>
         );

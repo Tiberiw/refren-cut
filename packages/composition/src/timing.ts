@@ -184,3 +184,15 @@ export function objectPosition(cropX: number, cropY: number, srcAspect: number =
 export function coverScale(translateX: number): number {
   return 1 + 2 * Math.abs(translateX);
 }
+
+/** Seconds a shot's Sequence mounts before it starts, so the Player has its video loaded and seeked. */
+export const PREMOUNT_S = 1;
+
+/** <Sequence> props for one shot. No layout="none": Remotion premounts only Sequences with a layout,
+ *  and without premounting short shots show black in the Player while their video loads.
+ *  Renders are unaffected (Remotion never premounts while rendering). */
+export function shotSequence(shot: { clip_t: number; length: number }, fps: number) {
+  const from = Math.round(shot.clip_t * fps);
+  const to = Math.round((shot.clip_t + shot.length) * fps);
+  return { from, durationInFrames: Math.max(1, to - from), premountFor: Math.round(PREMOUNT_S * fps) };
+}
