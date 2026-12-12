@@ -51,6 +51,8 @@ class Services:
     analyse_footage_batch: Callable[..., list[tuple[list[Shot], str]]] | None = None
     # small copy of a rendered clip (with sound) that the judge watches instead of the full MP4
     make_judge_copy: Callable[[Path, Path], Path] | None = None
+    # no footage: the lyric-derived symbol (llm, lyrics, out_dir, debug_dir) → metadata | None (tasks/visualizer.md)
+    make_symbol: Callable[..., dict | None] | None = None
 
 
 def song_energy(wav: Path) -> list[float]:
@@ -66,7 +68,7 @@ def song_energy(wav: Path) -> list[float]:
 
 def real_services() -> Services:
     """The real implementations. Lane B's modules are imported here, not at module load."""
-    from analysis import footage, markers, media, song, voice
+    from analysis import footage, markers, media, song, symbol, voice
     import packs
     import project
     import render
@@ -85,6 +87,7 @@ def real_services() -> Services:
         build_project=project.build_project, render_clip=render.render_clip,
         analyse_footage_file=footage.analyse_file, make_analysis_copy=media.analysis_copy,
         analyse_footage_batch=footage.analyse_batch, make_judge_copy=media.judge_copy,
+        make_symbol=symbol.make_symbol,
     )
 
 
@@ -435,6 +438,13 @@ def _run(job: jobs.Job, s: Services) -> None:
         jobs.log(job, f"Plan {i + 1}: {p.style}, {p.part.replace('_', ' + ')} at {_mmss(p.start)}, {p.length:.0f}s")
     jobs.set_step(job, "plan", "done")
 
+    # ---- no footage: one lyric-derived symbol for every visualizer draft ----
+    symbol_meta = None
+    if not originals and s.make_symbol is not None:
+        symbol_meta = s.make_symbol(s.llm, lyrics_text, out, debug)
+        if symbol_meta:
+            jobs.log(job, f"Chosen symbol: {symbol_meta['symbol']}. {symbol_meta.get('mapping', '')}".strip())
+
     # ---- build, render, judge each clip ----
     job.status = "rendering"
     jobs.set_step(job, "render", "active")
@@ -465,6 +475,8 @@ def _run(job: jobs.Job, s: Services) -> None:
                                       footage_durations=durations, vocal_peaks=vocal_peaks,
                                       caption_style=job.caption_style, pack=pack, look=look, seed=i + 1,
                                       ai_pick=i == AI_PICK_INDEX)
+            if symbol_meta and project.visual is not None:
+                project.visual.symbol = "symbol.png"
             cdir = out / cid
             cdir.mkdir(parents=True, exist_ok=True)
             text = project.model_dump_json(indent=1)

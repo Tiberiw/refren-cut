@@ -59,11 +59,14 @@ class Calls:
         self.rendered: list[str] = []
 
 
-def fake_services(calls: Calls, *, llm_answers=None, render_fails=(), align_fails=False, song_fails=False):
+def fake_services(calls: Calls, *, llm_answers=None, render_fails=(), align_fails=False, song_fails=False,
+                  make_symbol=None):
     def build_project(**kw) -> Project:
         calls.built.append(kw)
         p = Project.model_validate(json.loads(FIXTURE.read_text(encoding="utf-8")))
-        return p.model_copy(update={"job_id": kw["job_id"], "clip_id": kw["clip_id"], "length": kw["plan"].length,
+        from models import Visual
+        return p.model_copy(update={"visual": None if kw["shots"] else Visual(style="A"),
+                                    "job_id": kw["job_id"], "clip_id": kw["clip_id"], "length": kw["plan"].length,
                                     "part": kw["plan"].part, "pack": kw["pack"], "look": kw["look"],
                                     "caption_style": kw["caption_style"],
                                     "meta": p.meta.model_copy(update={"reason": kw["plan"].reason,
@@ -114,6 +117,7 @@ def fake_services(calls: Calls, *, llm_answers=None, render_fails=(), align_fail
         looks=lambda: {"warm": Adjustment(temperature=0.2)},
         build_project=build_project,
         render_clip=render_clip,
+        make_symbol=make_symbol,
     )
 
 
@@ -594,3 +598,41 @@ def test_no_footage_makes_4_visualizer_clips(job, paths):
     assert v.status == "done" and len(v.clips) == 4 and all(c.status == "ready" for c in v.clips)
     assert all(b["shots"] == [] for b in calls.built)
     assert any("visualizer" in line.msg for line in v.log)
+
+
+def _no_footage(paths):
+    for f in (paths / "data" / "j1" / "footage").iterdir():
+        f.unlink()
+
+
+def test_no_footage_attaches_the_lyric_symbol_to_every_draft(job, paths):
+    _no_footage(paths)
+    seen = []
+
+    def make_symbol(llm, lyrics, out_dir, debug_dir):
+        seen.append(lyrics)
+        (out_dir / "symbol.png").write_bytes(b"png")
+        return {"symbol": "a dried rose crumbling into ash", "mapping": "The flowers he never brought."}
+
+    calls = Calls()
+    pipeline.run_job_sync(job, fake_services(calls, make_symbol=make_symbol))
+    assert len(seen) == 1 and "Ține-mă aproape" in seen[0]
+    for cid in ("c1", "c2", "c3", "c4"):
+        p = Project.model_validate_json((paths / "out" / "j1" / cid / "project.json").read_text(encoding="utf-8"))
+        assert p.visual is not None and p.visual.symbol == "symbol.png"
+    assert any("Chosen symbol: a dried rose crumbling into ash" in l.msg for l in jobs.view(job).log)
+
+
+def test_footage_jobs_make_no_symbol(job):
+    seen = []
+    pipeline.run_job_sync(job, fake_services(Calls(), make_symbol=lambda *a: seen.append(a)))
+    assert seen == []
+
+
+def test_a_failed_symbol_still_makes_the_visualizer(job, paths):
+    _no_footage(paths)
+    pipeline.run_job_sync(job, fake_services(Calls(), make_symbol=lambda *a: None))
+    v = jobs.view(job)
+    assert v.status == "done" and all(c.status == "ready" for c in v.clips)
+    p = Project.model_validate_json((paths / "out" / "j1" / "c1" / "project.json").read_text(encoding="utf-8"))
+    assert p.visual is not None and p.visual.symbol is None

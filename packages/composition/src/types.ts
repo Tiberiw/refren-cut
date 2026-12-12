@@ -25,6 +25,8 @@ export interface Visual {
   style: VisualStyle;
   mode: VisualMode;
   rain: number; // 0-1, raindrops in front of the composition
+  symbol?: string | null; // lyric-derived object image, relative to the job folder (e.g. "symbol.png")
+  placement?: "beside" | "behind" | null; // missing: behind for portrait, beside for square/landscape
 }
 
 export interface Adjustment {

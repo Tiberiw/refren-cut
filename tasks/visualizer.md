@@ -110,6 +110,74 @@ The visualizer receives:
 - Use CSS, SVG, Canvas, or Remotion primitives for raindrops, specks, reflections, blur, grain, borders, and film textures; do not create fake assets named as supplied files.
 - Label demo placeholders clearly during development.
 
+## Lyric-derived symbolic visual element
+
+When the visualizer needs a central generated or selected object, determine that object from the lyrics before choosing an image style or prop.
+
+### Concept selection
+
+1. Read the complete lyrics, including repeated sections, to identify:
+   - The central theme
+   - The emotional conflict
+   - The narrative or relationship between the singer and the subject
+   - Repeated images or concrete words that imply a symbol
+2. Choose exactly one unified object or one seamless hybrid object that represents the central message.
+3. The object must be specific and connected to the lyrics. Do not default to generic music visuals such as headphones, microphones, neon signs, or abstract shapes unless the lyrics genuinely make that object meaningful.
+4. Before generating or placing the element, state this in one brief sentence:
+   - `Chosen symbol: <object>.`
+   - `<One sentence explaining how the object maps to the lyric themes.>`
+5. Keep this explanation in debug metadata or a generation prompt. It does not need to appear in the rendered video.
+
+Example concept: for lyrics about regret and the desire to recover lost time, an antique pocket watch containing a small mechanical heart could unify time and emotional damage. Do not use this example unless it fits the supplied lyrics.
+
+### Visual style
+
+- Generate or select one isolated object with a clear silhouette.
+- Use subdued saturation and soft ambient lighting.
+- Place it on a dark, unobtrusive background.
+- Keep the object moody and integrated into the composition rather than bright, glossy, neon, or advertising-like.
+- Avoid harsh outlines, neon edging, extra props, and visual clutter.
+- Keep every generated asset secondary to the lyrics.
+
+### Placement
+
+Support exactly these two placements:
+
+- `Beside`: place the object in the right zone, approximately `60%-92%` of the frame width, vertically centered, while keeping clean negative space on the left for text.
+- `Behind`: place the object near the frame center at lowered contrast and opacity so the lyrics remain fully legible.
+
+Adapt the zones for `1:1`, `16:9`, and `9:16` without moving the object into the caption-safe area. The placement instruction controls composition, not the lyric text's safe area.
+
+### Motion
+
+- Use subtle, slow ambient motion for the symbolic element.
+- Examples include a ticking watch hand, gentle internal pulse, slow light drift, or very small parallax movement.
+- Do not use beat flashes or high-frequency shake on the object.
+- Keep the object motion consistent across previews and final renders.
+
+### Asset format
+
+- Prefer a transparent PNG or WebP asset with one meaningful object and no visible background.
+- If a transparent asset is not available, use a masked or isolated generated image and validate that no rectangular background seam is visible.
+- Never stretch, crop off meaningful detail, or repeat a human likeness unless the task explicitly provides a permitted source asset.
+- Use the existing image-aspect-ratio and alpha-channel handling in the composition.
+
+### Inputs
+
+```text
+Lyrics:
+[Paste lyrics here]
+
+Aspect Ratio: [1:1 / 16:9 / 9:16]
+Placement: [Beside / Behind]
+```
+
+These placeholders are runtime configuration fields, not to be inferred when omitted. Use this fallback behavior:
+
+- Missing aspect ratio: use the active composition aspect ratio.
+- Missing placement: use `Behind` for portrait and `Beside` for landscape/square unless the selected style already defines a conflicting layout.
+- Missing lyrics: do not invent a symbol. Mark the element as disabled until lyrics are available.
+
 ## Primary mode: Visualizer
 
 Use this mode when no usable footage is uploaded, or when the user has not uploaded the amount of footage required for the collage mode below.
@@ -236,6 +304,12 @@ The task is complete when:
 - [ ] The raindrop effect is visible but not distracting
 - [ ] Supplied transparent objects render without visible backgrounds
 - [ ] Missing assets do not crash the composition
+- [ ] A lyric-derived symbolic object is chosen only after theme and narrative analysis
+- [ ] The chosen object and one-sentence lyric mapping are stored in debug/generation metadata
+- [ ] The symbolic element uses subdued lighting and saturation on a dark background
+- [ ] `Beside` placement keeps the object at approximately `60%-92%` width and left text space clear
+- [ ] `Behind` placement keeps the object centered and low-contrast enough for readable lyrics
+- [ ] Ambient object motion is slow and does not distract or compete with the lyrics
 - [ ] Less than 50 seconds of footage produces a slowed collage using the available clips
 - [ ] At least 50 seconds of footage uses normal beat-cutting behavior
 - [ ] Preview and export have matching 1080×1920, 30 fps output
@@ -253,11 +327,18 @@ Before finishing:
 6. Test with missing transparent assets
 7. Test with and without word timing data
 8. Compare the editor preview against the rendered MP4
+9. Test symbolic-element generation or selection with emotional, narrative, and abstract lyrics
+10. Test the symbol in both `Beside` and `Behind` placements across `1:1`, `16:9`, and `9:16`
+11. Test with missing lyrics and verify that no invented object is shown
+12. Test that a muted symbolic element remains readable behind and beside high-contrast lyrics
 
 ## Implementation constraints
 
 - Reuse the existing `Project`, beat markers, caption style, and Remotion composition architecture
 - Do not hardcode one fixed lyric layout for every song
 - Do not invent a visible asset if the user has not provided one
+- Select the symbolic object from the lyric themes; do not choose it from a generic preset or from the selected visual style alone
+- Keep the object subdued and secondary to the text
+- Do not generate extra props or background clutter for a symbolic object
 - Do not reinterpret or translate the supplied lyrics
 - Keep the implementation modular so that lyric layout, beat effects, raindrops, and asset placement can be adjusted independently

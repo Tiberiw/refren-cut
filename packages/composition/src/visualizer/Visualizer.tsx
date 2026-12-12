@@ -1,12 +1,13 @@
 // Music visualizer (tasks/visualizer.md): live lyric phrases, impact words, one beat pop per beat, raindrops
 // in front, style-specific layers. Same component in the editor Player and in the MP4 render.
 import React, { useMemo } from "react";
-import { AbsoluteFill, useCurrentFrame, useVideoConfig } from "remotion";
+import { AbsoluteFill, Img, useCurrentFrame, useVideoConfig } from "remotion";
 import { fontEntry, useFont } from "../fonts";
 import type { Project } from "../types";
 import { beatPulse, impactWords, livePhrases, toPhrases, type LivePhrase } from "./lyrics";
 import { makeRain, streakY } from "./rain";
 import { aspectOf, STYLES, type StylePreset } from "./styles";
+import { defaultPlacement, lyricZoneFor, symbolBox, symbolMotion, type Placement } from "./symbol";
 
 const POP_S = 0.25; // an impact word pops for this long after it is sung
 const LYRIC_SCALE = 1.6; // the lyrics are the centre of a visualizer: bigger than captions
@@ -19,8 +20,9 @@ function wordPop(t: number, start: number): number {
 
 const Phrase: React.FC<{
   live: LivePhrase; style: StylePreset; t: number; width: number; height: number; pulse: number; beatIndex: number;
-}> = ({ live, style, t, width, height, pulse, beatIndex }) => {
-  const k = width / 1080;
+  fit: number;
+}> = ({ live, style, t, width, height, pulse, beatIndex, fit }) => {
+  const k = (width / 1080) * fit;
   const base = fontEntry(style.font).size * k * style.size * LYRIC_SCALE;
   const impactSize = fontEntry(style.impactFont).size * k * style.size * LYRIC_SCALE * 1.35;
   const words = live.phrase.words;
@@ -68,18 +70,18 @@ const Phrase: React.FC<{
   );
 };
 
-const Stage: React.FC<{ project: Project; style: StylePreset; t: number; pulse: number; beatIndex: number }> = (
-  { project, style, t, pulse, beatIndex },
-) => {
+const Stage: React.FC<{ project: Project; style: StylePreset; t: number; pulse: number; beatIndex: number;
+                         placement: Placement | null }> = ({ project, style, t, pulse, beatIndex, placement }) => {
   const { width, height } = useVideoConfig();
   const phrases = useMemo(() => toPhrases(project.captions), [project.captions]);
-  const zone = style.zone[aspectOf(width, height)];
+  const base = style.zone[aspectOf(width, height)];
+  const zone = placement ? lyricZoneFor(placement, base) : base;
   const live = livePhrases(phrases, t);
   return (
     <div style={{ position: "absolute", left: zone.x * width, width: zone.w * width, top: zone.y * height }}>
       {live.map((l) => (
         <Phrase key={l.index} live={l} style={style} t={t} width={width} height={height} pulse={pulse}
-                beatIndex={beatIndex} />
+                beatIndex={beatIndex} fit={Math.min(1, zone.w / base.w)} />
       ))}
     </div>
   );
@@ -163,6 +165,48 @@ const Specks: React.FC<{ amount: number; seed: number; t: number }> = ({ amount,
   );
 };
 
+/** The lyric-derived object: subdued, slow ambient motion, feathered edges, blended into the dark scene
+ *  (the image is drawn on near-black, so no rectangle shows). A missing image just hides the layer. */
+const SymbolLayer: React.FC<{ src: string; placement: Placement; t: number }> = ({ src, placement, t }) => {
+  const { width, height } = useVideoConfig();
+  const [broken, setBroken] = React.useState(false);
+  if (broken) return null;
+  const b = symbolBox(placement, aspectOf(width, height));
+  const m = symbolMotion(t);
+  const side = Math.min(b.w * width, b.h * height); // the object is square: fit it in its box
+  const feather = "radial-gradient(ellipse at center, rgba(0,0,0,1) 55%, rgba(0,0,0,0) 74%)";
+  const behind = placement === "behind";
+  return (
+    <AbsoluteFill style={{ pointerEvents: "none" }}>
+      {/* crush the image's near-black background to true black, so the lighten blend removes it entirely */}
+      <svg width="0" height="0" style={{ position: "absolute" }}>
+        <filter id="symbol-crush">
+          <feComponentTransfer>
+            <feFuncR type="linear" slope={1.45} intercept={-0.13} />
+            <feFuncG type="linear" slope={1.45} intercept={-0.13} />
+            <feFuncB type="linear" slope={1.45} intercept={-0.13} />
+          </feComponentTransfer>
+        </filter>
+      </svg>
+      <div
+        style={{
+          position: "absolute", left: (b.x + b.w / 2) * width - side / 2,
+          top: (b.y + b.h / 2 + m.dy) * height - side / 2, width: side, height: side,
+          transform: `scale(${m.scale})`, mixBlendMode: "lighten",
+          opacity: behind ? 0.6 : 0.95,
+          filter: `url(#symbol-crush) ${behind ? "saturate(0.7)" : "saturate(0.85) brightness(1.25)"}`,
+          maskImage: feather, WebkitMaskImage: feather,
+        }}
+      >
+        <Img src={src} onError={() => setBroken(true)}
+             style={{ width: "100%", height: "100%", objectFit: "contain", transform: `scale(${behind ? 1.3 : 1.8})` }} />
+        <div style={{ position: "absolute", inset: 0, mixBlendMode: "soft-light", opacity: 0.35,
+                      background: `radial-gradient(circle at ${30 + 40 * m.light}% 35%, rgba(255,255,255,0.5), rgba(0,0,0,0) 55%)` }} />
+      </div>
+    </AbsoluteFill>
+  );
+};
+
 /** Style F (or any style without a spec): an explicit placeholder, never an aliased look. */
 const Pending: React.FC<{ name: string }> = ({ name }) => (
   <AbsoluteFill style={{ backgroundColor: "#000", alignItems: "center", justifyContent: "center", color: "#8A8A98",
@@ -171,7 +215,9 @@ const Pending: React.FC<{ name: string }> = ({ name }) => (
   </AbsoluteFill>
 );
 
-export const Visualizer: React.FC<{ project: Project; fontBase: string }> = ({ project, fontBase }) => {
+export const Visualizer: React.FC<{ project: Project; fontBase: string; assetBase: string }> = (
+  { project, fontBase, assetBase },
+) => {
   const frame = useCurrentFrame();
   const { fps, width, height } = useVideoConfig();
   const t = frame / fps;
@@ -183,10 +229,15 @@ export const Visualizer: React.FC<{ project: Project; fontBase: string }> = ({ p
   const pulse = beatPulse(beats, downbeats, t);
   const beatIndex = beats.filter((b) => b <= t).length;
   const rain = project.visual?.rain ?? style.rain;
-  const stage = <Stage project={project} style={style} t={t} pulse={pulse} beatIndex={beatIndex} />;
+  const symbol = project.visual?.symbol ?? null;
+  const placement: Placement | null = symbol
+    ? project.visual?.placement ?? defaultPlacement(aspectOf(width, height))
+    : null;
+  const stage = <Stage project={project} style={style} t={t} pulse={pulse} beatIndex={beatIndex} placement={placement} />;
   return (
     <AbsoluteFill style={{ backgroundColor: style.background, overflow: "hidden" }}>
       {style.specks ? <Specks amount={style.specks} seed={project.seed} t={t} /> : null}
+      {symbol && placement ? <SymbolLayer src={`${assetBase}/${symbol}`} placement={placement} t={t} /> : null}
       {/* one beat pop: the lyric stage breathes on the beat (no shake/flash/strobe stacked on top) */}
       <AbsoluteFill style={{ transform: `scale(${1 + 0.035 * pulse})` }}>{stage}</AbsoluteFill>
       {style.reflection ? (

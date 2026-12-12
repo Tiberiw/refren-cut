@@ -17,7 +17,7 @@ const VisualizerClip: React.FC<ClipProps> = ({ project, assetBase, fontBase }) =
   const { fps } = useVideoConfig();
   return (
     <AbsoluteFill style={{ backgroundColor: "black" }}>
-      <Visualizer project={project} fontBase={fontBase} />
+      <Visualizer project={project} fontBase={fontBase} assetBase={assetBase} />
       <Audio
         src={`${assetBase}/${project.audio.src}`}
         trimBefore={Math.round(project.song_start * fps)}

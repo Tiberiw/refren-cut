@@ -1,0 +1,61 @@
+import json
+
+import pytest
+
+from analysis import symbol as sym
+from fakes import FakeLlm
+
+LYRICS = "Te-ai săturat de scuze,\nHusa telefonului s-a îndrăgostit de poza ta\nPoți să mă ștergi din trecut"
+
+
+def answer(obj="a cracked phone case holding a faded photo", **kw):
+    return json.dumps({"theme": "regret after a breakup", "conflict": "wanting to be forgiven vs being erased",
+                       "symbol": obj, "mapping": "The case kept her photo even after she erased him.",
+                       "image_prompt": f"{obj}, isolated, dark background, soft ambient light", **kw})
+
+
+def test_choice_reads_the_whole_lyrics_and_keeps_the_mapping(tmp_path):
+    llm = FakeLlm([answer()])
+    c = sym.choose_symbol(llm, LYRICS, tmp_path)
+    assert c.symbol == "a cracked phone case holding a faded photo"
+    assert "erased" in c.mapping
+    assert "Husa telefonului" in llm.prompts[0] and "Poți să mă ștergi" in llm.prompts[0]
+    assert (tmp_path / "symbol.prompt.md").is_file() and (tmp_path / "symbol.response.json").is_file()
+
+
+def test_generic_music_props_are_refused_and_asked_again(tmp_path):
+    llm = FakeLlm([answer("a glowing microphone"), answer()])
+    c = sym.choose_symbol(llm, LYRICS, tmp_path)
+    assert "phone case" in c.symbol and len(llm.prompts) == 2
+
+
+def test_no_lyrics_no_symbol_and_no_call(tmp_path):
+    calls = []
+    out = sym.make_symbol(FakeLlm([]), "   \n", tmp_path / "job", tmp_path / "debug",
+                          generate=lambda prompt, dst: calls.append(prompt), cache_dir=tmp_path / "cache")
+    assert out is None and calls == []
+
+
+def test_image_is_made_once_per_lyrics(tmp_path):
+    made = []
+
+    def generate(prompt, dst):
+        made.append(prompt)
+        dst.write_bytes(b"\x89PNG fake")
+        return dst
+
+    for job in ("j1", "j2"):
+        res = sym.make_symbol(FakeLlm([answer()]), LYRICS, tmp_path / job, tmp_path / job / "debug",
+                              generate=generate, cache_dir=tmp_path / "cache")
+        assert res is not None and (tmp_path / job / "symbol.png").read_bytes() == b"\x89PNG fake"
+        meta = json.loads((tmp_path / job / "analysis" / "symbol.json").read_text(encoding="utf-8"))
+        assert meta["symbol"].startswith("a cracked phone case") and meta["mapping"]
+    assert len(made) == 1
+
+
+def test_a_failed_image_means_no_symbol_not_a_failed_job(tmp_path):
+    def generate(prompt, dst):
+        raise RuntimeError("quota")
+
+    assert sym.make_symbol(FakeLlm([answer()]), LYRICS, tmp_path / "j", tmp_path / "d", generate=generate,
+                           cache_dir=tmp_path / "cache") is None

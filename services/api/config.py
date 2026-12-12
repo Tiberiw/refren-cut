@@ -23,6 +23,7 @@ FONT_POOL: dict[str, dict] = {
 
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "")
 GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-3.8-flash")
+GEMINI_IMAGE_MODEL = os.getenv("GEMINI_IMAGE_MODEL", "gemini-3.1-flash-image")
 ELEVENLABS_API_KEY = os.getenv("ELEVENLABS_API_KEY", "")
 REPLICATE_API_TOKEN = os.getenv("REPLICATE_API_TOKEN", "")
 RENDER_URL = os.getenv("RENDER_URL", "http://localhost:3100")

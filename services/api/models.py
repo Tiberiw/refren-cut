@@ -131,6 +131,8 @@ class Visual(BaseModel):
     style: VisualStyle = "A"
     mode: VisualMode = "visualizer"
     rain: float = Field(default=0.5, ge=0.0, le=1.0)
+    symbol: str | None = None  # lyric-derived object image, relative to out/<job>/ (e.g. "symbol.png")
+    placement: Literal["beside", "behind"] | None = None  # missing: by aspect ratio (composition)
 
 
 class Project(BaseModel):
