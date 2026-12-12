@@ -1,5 +1,6 @@
 import React from "react";
-import { AbsoluteFill, OffthreadVideo, Sequence, useCurrentFrame, useVideoConfig } from "remotion";
+import { AbsoluteFill, OffthreadVideo, Sequence, cancelRender, useCurrentFrame, useRemotionEnvironment, useVideoConfig } from "remotion";
+import { retryableFetchError } from "./errors";
 import { coverScale, objectPosition, shotEntry, shotSequence, type Transform } from "./timing";
 import type { ShotPlacement } from "./types";
 
@@ -15,6 +16,7 @@ const Shot: React.FC<{ shot: ShotPlacement; src: string; aspect: number }> = ({ 
   const { fps, width } = useVideoConfig();
   const tIn = frame / fps;
   const t = shotEntry(shot.transition_in, shot.punch, tIn);
+  const { isRendering } = useRemotionEnvironment();
   return (
     <AbsoluteFill style={{ ...transformCss(t, width), transformOrigin: "50% 50%" }}>
       <OffthreadVideo
@@ -22,6 +24,7 @@ const Shot: React.FC<{ shot: ShotPlacement; src: string; aspect: number }> = ({ 
         muted
         trimBefore={Math.round(shot.footage_start * fps)}
         playbackRate={shot.speed}
+        onError={isRendering ? (e) => cancelRender(retryableFetchError(e)) : undefined}
         style={{ width: "100%", height: "100%", objectFit: "cover", objectPosition: objectPosition(shot.crop_x, shot.crop_y, aspect) }}
       />
       {t.flashOpacity > 0 ? <AbsoluteFill style={{ backgroundColor: "white", opacity: t.flashOpacity }} /> : null}
