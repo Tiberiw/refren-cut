@@ -3,18 +3,19 @@
 import json
 import shutil
 from pathlib import Path
-from typing import Annotated
+from typing import Annotated, Any
 
 from fastapi import BackgroundTasks, FastAPI, Form, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
-from pydantic import ValidationError
+from pydantic import BaseModel, ValidationError
 
 import config
+import edits
 import jobs
 import lyrics as lyrics_mod
 import pipeline
-from models import CaptionStyle, JobView
+from models import CaptionStyle, JobView, Project
 
 SONG_TYPES = {".wav", ".mp3"}
 FOOTAGE_TYPES = {".mp4", ".mov"}
@@ -135,6 +136,60 @@ def get_job(job_id: str) -> JobView:
     if not job:
         raise _bad("Job not found", 404)
     return jobs.view(job)
+
+
+# ---------- editor ----------
+
+edit_services = edits.real_services  # tests swap in fakes
+
+
+def _job_clip(job_id: str, clip_id: str) -> jobs.Job:
+    job = jobs.get(job_id)
+    if not job:
+        raise _bad("Job not found", 404)
+    if clip_id not in job.clips or not (edits.clip_dir(job_id, clip_id) / "project.json").is_file():
+        raise _bad("Clip not found", 404)
+    return job
+
+
+class ActionBody(BaseModel):
+    value: Any = None
+
+
+@app.get("/jobs/{job_id}/clips/{clip_id}/project", response_model=Project)
+def get_project(job_id: str, clip_id: str) -> Project:
+    _job_clip(job_id, clip_id)
+    return edits.load_project(job_id, clip_id)
+
+
+@app.put("/jobs/{job_id}/clips/{clip_id}/project", response_model=Project)
+def save_project(job_id: str, clip_id: str, project: Project) -> Project:
+    job = _job_clip(job_id, clip_id)
+    if project.job_id != job_id or project.clip_id != clip_id:
+        raise _bad("This project belongs to another clip")
+    return edits.save(edit_services(), job, clip_id, project)
+
+
+@app.post("/jobs/{job_id}/clips/{clip_id}/actions/{name}", response_model=Project)
+def clip_action(job_id: str, clip_id: str, name: str, body: ActionBody) -> Project:
+    _job_clip(job_id, clip_id)
+    if name not in ("move_moment", "set_length", "set_style", "reset"):
+        raise _bad(f"Unknown action {name}", 404)
+    try:
+        return edits.run_action(edit_services(), job_id, clip_id, name, body.value)
+    except edits.EditError as e:
+        raise _bad(str(e), 422) from None
+    except FileNotFoundError as e:
+        raise _bad(str(e), 409) from None
+
+
+@app.post("/jobs/{job_id}/clips/{clip_id}/variant")
+def make_variant(job_id: str, clip_id: str) -> dict:
+    job = _job_clip(job_id, clip_id)
+    try:
+        return {"clip_id": edits.make_variant(edit_services(), job, clip_id)}
+    except FileNotFoundError as e:
+        raise _bad(str(e), 409) from None
 
 
 @app.get("/jobs/{job_id}/clips/{clip_id}/download")
