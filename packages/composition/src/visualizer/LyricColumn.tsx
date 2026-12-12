@@ -10,7 +10,7 @@ import { impactWords } from "./lyrics";
 import { blockState, buildBlocks, revealChars } from "./reveal";
 import type { StylePreset } from "./styles";
 
-const COLUMN_SCALE = 0.85; // calmer than the 9:16 lyrics: the lyrics lead, they don't shout
+const COLUMN_SCALE = 1.0; // calmer than the 9:16 lyrics: the lyrics lead, they don't shout
 const ADLIB_SCALE = 0.5;
 
 export const LyricColumn: React.FC<{ project: Project; style: StylePreset; t: number; pulse: number }> = (

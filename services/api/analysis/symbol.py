@@ -58,6 +58,16 @@ def choose_symbol(llm: Llm, lyrics: str, debug_dir: Path) -> SymbolChoice:
     return llm.generate_json(tag="symbol", prompt=prompt, schema=SymbolChoice, debug_dir=debug_dir)
 
 
+def to_1920x1080(path: Path) -> Path:
+    """Scale and centre-crop an image to exactly 1920x1080 (the model answers ~16:9, e.g. 1376x768), as PNG."""
+    tmp = path.with_suffix(".tmp.png")
+    subprocess.run(["ffmpeg", "-y", "-hide_banner", "-loglevel", "error", "-i", str(path),
+                    "-vf", "scale=1920:1080:force_original_aspect_ratio=increase,crop=1920:1080", str(tmp)],
+                   check=True)
+    tmp.replace(path)
+    return path
+
+
 def gemini_image(prompt: str, dst: Path) -> Path:
     """Draw `prompt` with the Gemini image model; writes the image to dst (PNG)."""
     from google import genai
@@ -74,15 +84,12 @@ def gemini_image(prompt: str, dst: Path) -> Path:
         for part in cand.content.parts or []:
             if part.inline_data and part.inline_data.data:
                 dst.parent.mkdir(parents=True, exist_ok=True)
-                if (part.inline_data.mime_type or "").endswith("png"):
-                    dst.write_bytes(part.inline_data.data)
-                    return dst
-                raw = dst.with_suffix(".raw")  # the model often answers JPEG: store a real PNG
+                raw = dst.with_suffix(".raw")  # often JPEG and ~16:9: store an exact 1920x1080 PNG
                 raw.write_bytes(part.inline_data.data)
                 subprocess.run(["ffmpeg", "-y", "-hide_banner", "-loglevel", "error", "-i", str(raw), str(dst)],
                                check=True)
                 raw.unlink(missing_ok=True)
-                return dst
+                return to_1920x1080(dst)
     raise RuntimeError("the image model returned no image")
 
 

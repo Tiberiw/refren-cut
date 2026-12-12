@@ -13,6 +13,13 @@ describe("buildBlocks", () => {
     expect(b[0].lines.map((l) => l.map((w) => w.w))).toEqual([["poți", "să", "mă"], ["ștergi", "din", "trecut"]]);
     expect(b[0].adlib).toBe(false);
   });
+  it("splits lines evenly (no lonely last word): 4 words → 2 + 2, 5 → 3 + 2", () => {
+    const four = buildBlocks([row("l1", [["te-ai", 1, 1.2], ["săturat", 1.2, 1.6], ["de", 1.6, 1.7], ["scuze,", 1.7, 2]])]);
+    expect(four[0].lines.map((l) => l.length)).toEqual([2, 2]);
+    const five = buildBlocks([row("l1", [["a", 1, 1.1], ["b", 1.1, 1.2], ["c", 1.2, 1.3], ["d", 1.3, 1.4], ["e", 1.4, 1.5]])]);
+    expect(five[0].lines.map((l) => l.length)).toEqual([3, 2]);
+  });
+
   it("marks a parenthetical row as an ad-lib", () => {
     const b = buildBlocks([row("l1", [["(cupidon,", 1, 1.4], ["cupidon)", 1.4, 1.9]])]);
     expect(b[0].adlib).toBe(true);

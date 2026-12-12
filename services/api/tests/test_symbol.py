@@ -78,3 +78,14 @@ def test_the_scene_prompt_enforces_the_16_9_layout_and_a_lit_not_creepy_object(t
     assert "16:9" in scene and "right" in scene and "left" in scene
     assert "clearly lit" in scene and "creepy" in scene  # 'not creepy' (user feedback on the dark rose)
     assert "16:9" in artwork and "no text" in artwork.lower()
+
+
+def test_generated_images_are_exactly_1920x1080(tmp_path):
+    import subprocess
+    src = tmp_path / "raw.png"
+    subprocess.run(["ffmpeg", "-y", "-v", "error", "-f", "lavfi", "-i", "color=c=gray:s=1376x768", "-frames:v", "1",
+                    str(src)], check=True)
+    out = sym.to_1920x1080(src)
+    probe = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "stream=width,height", "-of", "csv=p=0",
+                            str(out)], capture_output=True, text=True, check=True).stdout.strip()
+    assert probe == "1920,1080"

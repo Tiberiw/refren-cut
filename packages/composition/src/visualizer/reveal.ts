@@ -19,8 +19,16 @@ export interface Block {
 /** Caption rows → blocks of short stacked lines (at most 3 words per line). The words are never changed. */
 export function buildBlocks(rows: CaptionLine[]): Block[] {
   return rows.filter((r) => r.words.length).map((r) => {
+    // as few lines as fit WORDS_PER_LINE, split evenly (4 words → 2 + 2, never a lonely last word)
+    const count = Math.ceil(r.words.length / WORDS_PER_LINE);
+    const base = Math.floor(r.words.length / count);
+    let extra = r.words.length % count;
     const lines: Word[][] = [];
-    for (let i = 0; i < r.words.length; i += WORDS_PER_LINE) lines.push(r.words.slice(i, i + WORDS_PER_LINE));
+    for (let i = 0; i < r.words.length;) {
+      const n = base + (extra-- > 0 ? 1 : 0);
+      lines.push(r.words.slice(i, i + n));
+      i += n;
+    }
     const first = r.words[0], last = r.words[r.words.length - 1];
     return { lines, adlib: first.w.trim().startsWith("("), start: first.start, end: last.end };
   });
