@@ -18,6 +18,15 @@ def test_lines_drop_section_labels():
     assert lines(text) == ["Ține-mă aproape", "Noaptea e a noastră"]
 
 
+def test_lines_drop_compound_labels():
+    text = "Intro hook:\nToate zilele\nPre-Chorus 2:\nOutro / Refren\nVerse 1 (x2):\nLasă-mă"
+    assert lines(text) == ["Toate zilele", "Lasă-mă"]
+
+
+def test_lines_keep_a_sung_line_starting_with_a_label_word():
+    assert lines("Hook me up tonight\nIntro in viața mea") == ["Hook me up tonight", "Intro in viața mea"]
+
+
 def test_lines_drop_trailing_repeat_marker():
     assert lines("Ține-mă aproape (x2)\nDance with me x3\nLa la la ×2") == [
         "Ține-mă aproape", "Dance with me", "La la la"]

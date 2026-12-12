@@ -10,8 +10,12 @@ _LABEL_WORDS = (
     r"refren|refrenul|strofa|strofă|vers|verse|chorus|pre-?chorus|pre-?refren|post-?chorus|"
     r"bridge|punte|hook|intro|outro|interlude|drop|breakdown"
 )
+# One or more label words (each with an optional number), e.g. "Intro hook:", "Pre-Chorus 2", "Outro / Refren",
+# optionally bracketed, with an optional repeat marker and colon.
+_LABEL_TOKEN = rf"(?:{_LABEL_WORDS})\s*\d*"
 _LABEL_LINE = re.compile(
-    rf"^[\[(]?\s*(?:{_LABEL_WORDS})\s*\d*\s*[:.]?\s*(?:[x×]\s*\d+)?\s*[\])]?\s*:?$",
+    rf"^[\[(]?\s*{_LABEL_TOKEN}(?:\s*[/+&,]?\s*{_LABEL_TOKEN})*\s*[:.]?\s*"
+    rf"(?:[(\[]?\s*[x×]\s*\d+\s*[)\]]?)?\s*[\])]?\s*:?$",
     re.IGNORECASE,
 )
 _BRACKETED = re.compile(r"^\[.*\]$")
