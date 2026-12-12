@@ -111,3 +111,19 @@ export function getProject(jobId: string, clipId: string): Promise<Project> {
 export function makeVariant(jobId: string, clipId: string): Promise<{ clip_id: string }> {
   return request(`/jobs/${jobId}/clips/${clipId}/variant`, { method: "POST" });
 }
+
+export function saveProject(jobId: string, clipId: string, project: Project): Promise<Project> {
+  return request(`/jobs/${jobId}/clips/${clipId}/project`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(project),
+  });
+}
+
+export function runAction(jobId: string, clipId: string, name: string, value: unknown): Promise<Project> {
+  return request(`/jobs/${jobId}/clips/${clipId}/actions/${name}`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ value }),
+  });
+}

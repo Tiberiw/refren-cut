@@ -13,3 +13,12 @@ export const PART_LABEL: Record<Part, string> = {
   verse: "Verse",
   bridge: "Bridge",
 };
+
+/** 4.4 s at 30 fps → "00:04.12" (minutes:seconds.frames). */
+export function timecode(seconds: number, fps: number): string {
+  const totalFrames = Math.round(Math.max(0, seconds) * fps);
+  const f = totalFrames % fps;
+  const s = Math.floor(totalFrames / fps);
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${pad(Math.floor(s / 60))}:${pad(s % 60)}.${pad(f)}`;
+}
