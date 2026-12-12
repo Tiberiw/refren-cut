@@ -2,6 +2,7 @@
 with their stats, MP4 and cover. Used by benchmark.py; never called inside a job."""
 
 import re
+import time
 from pathlib import Path
 
 import httpx
@@ -10,7 +11,7 @@ import config
 from models import TikTokVideo
 
 APIFY = "https://api.apify.com/v2"
-TIMEOUT = 300.0          # run-sync waits at most 5 minutes on Apify's side
+MAX_WAIT_S = 600.0       # a 65-video run with downloads takes 1-6 minutes
 
 
 # AI-generated music isn't competition worth copying: dropped by Apify's flag or by these tags / caption words.
@@ -85,19 +86,39 @@ def normalise(item: dict) -> TikTokVideo | None:
     )
 
 
-def fetch(q: str, n: int, *, country: str = "RO", client: httpx.Client | None = None) -> list[TikTokVideo]:
+def fetch(q: str, n: int, *, country: str = "RO", client: httpx.Client | None = None, poll_s: float = 5.0,
+          max_wait_s: float = MAX_WAIT_S) -> list[TikTokVideo]:
+    """Starts an Apify run, waits for it (at most max_wait_s, then aborts it), reads its dataset."""
     if not config.APIFY_TOKEN:
         raise TikTokError("APIFY_TOKEN is missing in .env")
-    client = client or httpx.Client(timeout=TIMEOUT + 30)
-    url = f"{APIFY}/acts/{config.APIFY_ACTOR}/run-sync-get-dataset-items"
-    try:
-        r = client.post(url, json=apify_input(q, -(-n * 13 // 10), country),
-                        headers={"Authorization": f"Bearer {config.APIFY_TOKEN}"}, timeout=TIMEOUT + 30)
-    except httpx.HTTPError as e:
-        raise TikTokError(f"Apify did not answer: {e}") from e
-    if r.status_code >= 400:
-        raise TikTokError(f"Apify answered {r.status_code}: {r.text[:200]}")
-    items = r.json()
+    client = client or httpx.Client(timeout=90)
+    auth = {"Authorization": f"Bearer {config.APIFY_TOKEN}"}
+
+    def call(method: str, url: str, **kw) -> dict | list:
+        try:
+            r = client.request(method, url, headers=auth, timeout=90, **kw)
+        except httpx.HTTPError as e:
+            raise TikTokError(f"Apify did not answer: {e}") from e
+        if r.status_code >= 400:
+            raise TikTokError(f"Apify answered {r.status_code}: {r.text[:200]}")
+        return r.json()
+
+    run = call("POST", f"{APIFY}/acts/{config.APIFY_ACTOR}/runs",
+               json=apify_input(q, -(-n * 13 // 10), country))["data"]
+    deadline = time.monotonic() + max_wait_s
+    while run.get("status") in ("READY", "RUNNING"):
+        if time.monotonic() > deadline:
+            try:
+                call("POST", f"{APIFY}/actor-runs/{run['id']}/abort")
+            except TikTokError:
+                pass
+            raise TikTokError(f"Apify run still running after {max_wait_s / 60:.0f} minutes; aborted it")
+        time.sleep(poll_s)
+        # waitForFinish: Apify holds the answer up to 60 s, so this rarely loops
+        run = call("GET", f"{APIFY}/actor-runs/{run['id']}", params={"waitForFinish": 60})["data"]
+    if run.get("status") != "SUCCEEDED":
+        raise TikTokError(f"Apify run ended {run.get('status')}")
+    items = call("GET", f"{APIFY}/datasets/{run['defaultDatasetId']}/items", params={"clean": "true"})
     if not isinstance(items, list):
         raise TikTokError("Apify answered something that is not a list of videos")
     videos = [v for v in (normalise(i) for i in items if isinstance(i, dict) and not is_ai_music(i)) if v]
