@@ -70,9 +70,12 @@ The backend rejects an unknown font or a non-hex colour with a clear error, and 
 
 ## Rendering rules
 
-- Pass the pool folder to ffmpeg: `ass=clip.ass:fontsdir=<repo>/fonts`. Fonts then work without being installed on the laptop.
-- The ASS style `Fontname` must be the font's exact `family` from `fonts.json`.
-- **ASS colours are written backwards.** Format is `&H00BBGGRR`, not RGB. `#FFE500` becomes `&H0000E5FF`. Convert in one helper function and test it once with a red colour; if red shows up blue, the order is wrong.
-- In karaoke lines, ASS `PrimaryColour` = highlight (sung), `SecondaryColour` = text (not sung yet), `OutlineColour` = outline.
-- Keep outline width ~6–7 px at 1080×1920, so captions stay readable on bright footage whatever colours the user picks.
-- "Make another version" and re-renders reuse the job's caption style. Changing the style re-renders captions only, without re-planning.
+Captions are React components in the Remotion composition (`packages/composition/src/Captions.tsx`), so the editor preview and the MP4 look the same.
+
+- Fonts load with `@font-face` from the API's `/fonts/<file>` (the `fonts/` folder). Nothing needs to be installed on the laptop.
+- The CSS `font-family` is the font's exact `family` from `fonts.json`; the size is that entry's `size`, scaled by `width / 1080`.
+- Sung words (up to and including the active one) use `highlight`; words not sung yet use `text`; the outline uses `outline`.
+- Outline ~6–7 px at 1080×1920 (`-webkit-text-stroke` with `paint-order: stroke fill`), so captions stay readable on bright footage whatever colours the user picks.
+- Captions are not affected by the colour grade.
+- These caption colours are video content. They are independent of the UI design-system colours.
+- "Make another version" and re-renders reuse the job's caption style. In the editor, font and colours can be changed per clip.

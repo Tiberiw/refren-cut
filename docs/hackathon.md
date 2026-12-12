@@ -10,13 +10,15 @@
 - **Content.** No AI likeness of real people without written consent. No scraped copyrighted content. Declare public datasets.
 - **Declare in the submission** that docs and Claude Code setup were prepared before the event.
 
-## Team split
+## Lanes (team split)
 
-| Role | Owns |
-| --- | --- |
-| Tibi: API + planner | FastAPI, pipeline, planner prompt + fallback, judge later, pitch |
-| Media engineer | allin1 + ElevenLabs + footage analysis, cuts from style, ffmpeg render, captions, crop |
-| Frontend + demo | Next.js screens, waveform, progress, results grid, deck, backup video |
+Work runs in 3 Claude Code sessions, one per lane; each lane only edits the files it owns. Full ownership table and dependencies: "Parallel sessions (lanes)" in `docs/superpowers/plans/2026-12-12-refrencut.md`.
+
+| Lane | Who | Owns |
+| --- | --- | --- |
+| A. API and brains | Tibi | FastAPI, jobs, shared contracts, Gemini client, planner, lyrics + word timing, footage analysis, pipeline wiring, judge, editor save/actions/variants, pitch |
+| B. Media and video | Media engineer | ffmpeg prep, allin1 + markers, building `project.json` (cuts, shots, packs, looks, captions), Remotion composition, render service |
+| C. Frontend | Whoever is free first | Design system components, New job, Generating, Results, Editor, deck, backup video |
 
 Blocked for more than 30 minutes? Say it, and change the plan.
 
@@ -24,12 +26,12 @@ Blocked for more than 30 minutes? Say it, and change the plan.
 
 | Time | Goal |
 | --- | --- |
-| 10:00–10:30 | Repo, `.env`, the planner JSON shape. Ask Global Records for songs, lyrics, footage |
-| 10:30–13:00 | Each part works alone: analysis saves JSON, renderer renders a hand-written plan, UI shows a fake job |
+| 10:00–10:45 | Lane A: repo + shared contracts (`shared/limits.json`, `models.py`, `types.ts`). Lane B: Remotion render speed test. Lane C: design-system components. Ask Global Records for songs, lyrics, footage |
+| 10:45–13:00 | Each part works alone with fakes: analysis, planner, `build_project`, composition, render service, screens on a fake job |
 | 13:00 | **First end-to-end run, however ugly.** From now on `main` always works (walk-bys) |
-| 13:00–17:00 | Real planner prompt, Gemini footage analysis, captions polish, real API in UI |
-| 17:00–19:00 | Quality: editing rules, prompt tuning, crop, caption look. Then pick ONE: editor panel (preferred for the jury) or effects pass. Don't build both halfway. Judge loop only if all of this is solid |
-| 19:00–21:00 | Golden run on the demo song, backup screen recording, deck, rehearse twice |
+| 13:00–17:00 | Judge, editor actions and save, editor screen, real API in the UI |
+| 17:00–19:00 | Quality pass on real footage: packs, looks, crop, caption look; editor tools in priority order |
+| 19:00–21:00 | Load demo (nice to have), golden run on the demo song, backup screen recording, deck, rehearse twice |
 | 21:00 | Code freeze |
 
 ## Where to focus

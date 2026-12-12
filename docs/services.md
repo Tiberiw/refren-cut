@@ -6,20 +6,24 @@ Total budget for the event: about $10–20.
 | --- | --- | --- | --- |
 | Replicate (allin1) | Beats, downbeats, chorus. Required | ~$0.10 per song | `REPLICATE_API_TOKEN` |
 | ElevenLabs | Lyric word timing, vocal isolation | Free tier | `ELEVENLABS_API_KEY` |
-| Gemini Flash | Footage analysis, planner, judge | A few dollars | `GEMINI_API_KEY` |
+| Gemini Flash (`gemini-3.8-flash`) | Footage analysis, planner, judge, effects | A few dollars | `GEMINI_API_KEY`, `GEMINI_MODEL` |
 | Langfuse Cloud (optional) | Nicer traces than the debug folder; add only if it takes under 15 min | Free tier | `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY`, `LANGFUSE_HOST` |
-| ffmpeg | Rendering, motion scan | Free, local | none |
+| ffmpeg | Proxies, thumbnails, song WAV, motion scan | Free, local | none |
+| Remotion | Editor preview (Player) and MP4 render (render service) | Free for teams ≤ 3; a buyer needs a company licence | none |
+
+Which lane needs which key: lane A needs Gemini + ElevenLabs, lane B needs Replicate, lane C needs none. A laptop running full jobs needs all three.
 
 `.env.example`:
-```
+```text
 REPLICATE_API_TOKEN=
-ELEVENLABS_API_KEY=
 GEMINI_API_KEY=
-GEMINI_MODEL=
+ELEVENLABS_API_KEY=
+GEMINI_MODEL=gemini-3.8-flash
 LANGFUSE_PUBLIC_KEY=
 LANGFUSE_SECRET_KEY=
 LANGFUSE_HOST=https://cloud.langfuse.com
-CAPTION_FONT=Arial
+RENDER_URL=http://localhost:3100
+API_BASE=http://localhost:8000
 ```
 
 ## Gotchas we already know
@@ -42,8 +46,11 @@ CAPTION_FONT=Arial
 
 **ffmpeg (Windows)**
 - Install with `winget install --id Gyan.FFmpeg -e`, then open a new terminal.
-- The `ass` filter dislikes Windows paths with `:` and `\`. Run ffmpeg with `cwd` set to the output folder and pass the bare file name.
-- Arial on Windows has ș ț ă â î. Check captions on the first render anyway.
+- Filter strings dislike Windows paths with `:` and `\`. Pass paths as separate arguments, or run with `cwd` set to the folder and use bare file names.
+
+**Remotion**
+- Seeking long footage is slow; always play the short-GOP proxies, never the original files.
+- Fonts in renders must be loaded with `FontFace` + `delayRender`/`continueRender`, or the first frames render in a fallback font.
 
 **Notepad and `.env`**
 - Save as UTF-8 without BOM, otherwise the first key name breaks.

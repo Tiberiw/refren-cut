@@ -56,4 +56,9 @@ This section is the source for the effects prompt (`services/api/prompts/effects
 - No captions during instrumental parts. That's fine.
 
 ## Variants
-- The 6–8 clips should differ in moment (first chorus, last chorus, hook in the bridge), length (15/30 s) and style (calm/normal/hype). Never three copies of the same moment.
+- A job makes 4 clips. Clips 1–3 use the user's length (20–40 s); clip 4 is the AI's pick (20–50 s, the length follows the chosen section).
+- Clips differ in part of the song (pre-chorus + chorus, chorus, hook, verse, bridge), style (calm/normal/hype), effect pack and colour look. At most 3 of the 4 clips use the same part.
+- Effect packs: punch (zoom punches), flash (flashes and whips), cinematic (smooth, build-up zooms), minimal (few, subtle hits). Each pack has its own look. No effect is mandatory.
+- A shot is never used twice in one clip; different clips may reuse the same shot.
+- Fade-in / fade-out are chosen at random per clip and can be toggled in the editor.
+- All numeric limits live in `shared/limits.json`; code clamps every value to them.

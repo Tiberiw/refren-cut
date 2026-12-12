@@ -1,46 +1,50 @@
 # LLM prompt specs
 
-What each prompt must do. Write the prompts themselves at the event, in `services/api/planner.py`.
+What each Gemini prompt must do. The prompts themselves live in `services/api/prompts/*.md`, loaded at runtime (`string.Template`, `$var`). Every LLM call asks for JSON with a schema, retries once with the error, then falls back to code.
 
-## Footage analyst (Gemini, video in)
+## Footage analyst (`prompts/footage.md`, video in)
 
 **Output (JSON):** shots `{start, end, score 0–1, subject_x 0–1, tags[]}`.
 - Split at visual cuts or clear scene changes.
 - Score for energy, sharpness, light, artist visible.
 - `subject_x` = horizontal centre of the main person (for the crop).
-- Tags from: `artist_face`, `artist_full`, `crowd`, `stage`, `closeup`, `backstage`, `studio`, `wide`, `dark`, `blurry`.
+- Tags from: `artist_face`, `artist_full`, `crowd`, `stage`, `closeup`, `backstage`, `studio`, `vlog`, `selfie`, `dancing`, `wide`, `dark`, `blurry`.
+- Footage is vlog, studio, behind the scenes, camera roll or concert; score for all of these, not only concerts.
 
 If this call fails or is slow, skip it. The motion scan alone still gives decent shots.
 
-## Planner (Gemini)
+## Planner (`prompts/planner.md`)
 
 **Input:**
-- Candidate starts: `47.21s | chorus | "Tonight we're dancing on the edge" | energy 0.8`
+- Candidate moments: `47.21s | chorus | "Tonight we're dancing on the edge" | energy 0.8`
 - Shot summary: counts per tag, best-scored shots
 - The rules from `editing-rules.md`
-- Number of clips wanted
+- The user's clip length
 
-**Output:** the JSON in `architecture.md`.
+**Output:** 4 plans, the JSON in `architecture.md`.
 
 **Must:**
 - Put `why` first, so the model reasons before choosing.
 - Choose only from the given starts and tags.
-- Make clips differ in moment, length and style.
-- Write natural Romanian (not translated English); keep English lyric lines as they are.
+- Clips 1–3 use the user's length; clip 4 picks the best section and its own length (20–50 s).
+- Make clips differ in part and style; at most 3 clips on the same part.
+- `reason` in English. `tiktok_caption` in the language the song is sung in; keep lyric quotes exactly as sung.
 - Include one example answer in the prompt.
 
-## Effects (`prompts/effects.md`)
+Code still validates everything: starts snap to candidates, lengths clamp, parts rebalance.
 
-**Input:** the clip's cut times, beat events with their type (kick, snare, vocal shout, drop, pre-chorus), the shots used, the style.
-**Output (JSON):** list of `{t, effect, duration, intensity}` using only effects from `editing-rules.md`.
-**Must:** follow the Effects table and the hard rules; one hit per beat; never exceed the limits (code clamps anyway).
+## Judge (`prompts/judge.md`)
 
-## Judge (nice to have)
+**Input:** the rendered clip (Gemini watches the MP4) plus facts: hook in the first 2 s, cut count, caption coverage, part, length.
+**Output:** `{score 0–10, reason}` with `reason` in English. Scores sort the Results. Re-planning clips below 6 is a nice to have.
 
-**Input:** a few frames of the rendered clip plus facts (hook in the first 2 s, cuts count, caption coverage).
-**Output:** `{score 0–10, reason_ro, fix}`. Below 6 → re-plan that clip once.
+## Effects (`prompts/effects.md`, nice to have)
+
+**Input:** the clip's cut times, beat events with their type (kick, snare, vocal shout, drop, pre-chorus), the shots used, the style, the pack.
+**Output (JSON):** list of `{t, type, duration, intensity}` using only effects from `editing-rules.md`.
+**Must:** follow the Effects table and the hard rules; one hit per beat; never exceed the limits (code clamps anyway). Until this exists, code rules place effects.
 
 ## Debugging
 - Every prompt and raw response is saved in `out/<job_id>/debug/`. Read them first when a pick looks wrong.
-- Print each pick beside the facts: start, section, lyric line.
-- Test set: 2 songs with the best hook start marked by hand. Compare after prompt changes.
+- Log each pick beside the facts: start, part, lyric line.
+- Test set: 2 songs in `library/` with the best hook start marked by hand. Compare after prompt changes.

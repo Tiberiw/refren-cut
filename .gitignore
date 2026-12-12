@@ -22,3 +22,8 @@ node_modules/
 # os
 .DS_Store
 Thumbs.db
+
+# test materials (only the README is shared)
+library/*
+!library/README.md
+*.mov
