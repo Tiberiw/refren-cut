@@ -7,7 +7,7 @@ import httpx
 from config import API_BASE, RENDER_URL
 from models import Project
 
-TIMEOUT = 300.0
+TIMEOUT = 720.0  # a render may be tried twice by the service (~2.5 min each on a slow laptop) plus queue time
 
 
 class RenderError(RuntimeError):

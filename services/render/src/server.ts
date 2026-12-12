@@ -6,6 +6,7 @@ import express from "express";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { withRetry } from "./retry";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const ENTRY = path.resolve(here, "../../../packages/composition/src/index.ts");
@@ -16,6 +17,8 @@ const CONCURRENCY = Number(process.env.RENDER_CONCURRENCY ?? os.cpus().length);
 // The headless browser only loads our own local API (footage, song, fonts). Fonts load through FontFace,
 // which needs CORS; the API allows only the web app's origin, so the renderer skips the CORS check.
 const chromiumOptions = { disableWebSecurity: true };
+// A failed render is tried once more (see retry.ts: network-change drops in the headless browser).
+const ATTEMPTS = 2;
 
 let serveUrl: Promise<string> | null = null;
 function getServeUrl(): Promise<string> {
@@ -69,7 +72,8 @@ app.post("/render", async (req, res) => {
     res.status(400).json({ ok: false, error: "Body needs project, assetBase, fontBase and outPath" });
     return;
   }
-  const job = queue.then(() => render(body as RenderBody));
+  const job = queue.then(() => withRetry(() => render(body as RenderBody), ATTEMPTS,
+    (e) => console.error(`render failed, retrying once: ${e instanceof Error ? e.message.slice(0, 200) : e}`)));
   queue = job.catch(() => undefined);
   try {
     const ms = await job;
