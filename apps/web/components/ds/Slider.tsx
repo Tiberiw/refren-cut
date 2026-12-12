@@ -11,15 +11,17 @@ type Props = {
   onChange: (value: number) => void;
   format?: (value: number) => string;
   showValue?: boolean;
+  disabled?: boolean;
 };
 
 /** 3px control track, blue fill to the thumb, 14px yellow thumb, yellow value badge while dragging.
  *  A transparent native range input sits on top for mouse, keyboard and accessibility. */
-export function Slider({ label, value, min, max, step, onChange, format = String, showValue = false }: Props) {
+export function Slider({ label, value, min, max, step, onChange, format = String, showValue = false,
+                         disabled = false }: Props) {
   const [dragging, setDragging] = useState(false);
   const pct = max > min ? ((value - min) / (max - min)) * 100 : 0;
   return (
-    <div className="flex flex-col gap-1.5">
+    <div className={`flex flex-col gap-1.5 ${disabled ? "opacity-40" : ""}`}>
       <div className="flex items-center justify-between text-xs">
         <span className="text-muted">{label}</span>
         {showValue && <span className="tabular text-primary">{format(value)}</span>}
@@ -50,12 +52,13 @@ export function Slider({ label, value, min, max, step, onChange, format = String
           max={max}
           step={step}
           value={value}
+          disabled={disabled}
           onChange={(e) => onChange(Number(e.target.value))}
           onPointerDown={() => setDragging(true)}
           onPointerUp={() => setDragging(false)}
           onPointerCancel={() => setDragging(false)}
           onBlur={() => setDragging(false)}
-          className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
+          className={`absolute inset-0 h-full w-full opacity-0 ${disabled ? "cursor-not-allowed" : "cursor-pointer"}`}
         />
       </div>
     </div>

@@ -210,6 +210,24 @@ describe("Shot inspector", () => {
   });
 });
 
+describe("Shot inspector on a cut with a transition", () => {
+  it("disables Punch-in and says why (the transition replaces it; one hit per cut)", () => {
+    const p = base();
+    p.shots[1].transition_in = "whip";
+    editorStore.setState({ project: p });
+    editorStore.getState().select({ kind: "shot", id: p.shots[1].id });
+    render(<ShotInspector />);
+    expect((screen.getByRole("slider", { name: "Punch-in" }) as HTMLInputElement).disabled).toBe(true);
+    expect(screen.getByText(/whip transition replaces the punch-in/i)).toBeTruthy();
+  });
+
+  it("keeps Punch-in active on a cut without a transition", () => {
+    editorStore.getState().select({ kind: "shot", id: "s1" });
+    render(<ShotInspector />);
+    expect((screen.getByRole("slider", { name: "Punch-in" }) as HTMLInputElement).disabled).toBe(false);
+  });
+});
+
 describe("Effect inspector", () => {
   it("clamps duration to the type's range and deletes", () => {
     editorStore.getState().select({ kind: "effect", id: "e2" });

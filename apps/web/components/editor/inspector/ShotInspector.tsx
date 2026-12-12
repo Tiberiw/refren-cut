@@ -5,7 +5,7 @@ import { LIMITS } from "@composition/limits";
 import { Slider } from "@/components/ds/Slider";
 import { Toggle } from "@/components/ds/Toggle";
 import { useEditor } from "@/lib/editor-store";
-import { PanelSection, SMALL_BTN, useSelectedShot } from "../panel";
+import { Hint, PanelSection, SMALL_BTN, useSelectedShot } from "../panel";
 
 /** Selected shot: crop, speed + frame blend, slip, cut nudges (±1 beat), punch-in. */
 export function ShotInspector() {
@@ -54,7 +54,12 @@ export function ShotInspector() {
       </PanelSection>
       <PanelSection title="Punch-in">
         <Slider label="Punch-in" value={shot.punch} min={LIMITS.punch[0]} max={LIMITS.punch[1]} step={0.01}
-                format={(v) => `${Math.round(v * 100)}%`} showValue onChange={(v) => apply((p) => setPunch(p, shot.id, v))} />
+                format={(v) => `${Math.round(v * 100)}%`} showValue disabled={shot.transition_in !== "none"}
+                onChange={(v) => apply((p) => setPunch(p, shot.id, v))} />
+        {shot.transition_in !== "none" && (
+          <Hint>The {shot.transition_in} transition replaces the punch-in on this cut (one hit per cut).
+            Set the transition to None to use a punch-in.</Hint>
+        )}
       </PanelSection>
     </div>
   );
