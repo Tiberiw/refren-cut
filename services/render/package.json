@@ -1,0 +1,23 @@
+{
+  "name": "@refrencut/render",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "tsx src/server.ts",
+    "spike": "tsx spike.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@refrencut/composition": "0.1.0",
+    "@remotion/bundler": "4.0.549",
+    "@remotion/renderer": "4.0.549",
+    "express": "5.3.0",
+    "tsx": "4.23.15"
+  },
+  "devDependencies": {
+    "@types/express": "5.0.6",
+    "@types/node": "22.20.8",
+    "typescript": "5.9.3"
+  }
+}
