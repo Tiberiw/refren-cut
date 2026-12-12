@@ -356,6 +356,9 @@ def _run(job: jobs.Job, s: Services) -> None:
     vocals_key = fingerprint(song_src, "vocals")
     words_key = hashlib.sha1(f"{vocals_key}|{lyrics_text}".encode("utf-8")).hexdigest()[:20]
     durations = {name: s.probe_duration(f) for name, f in by_name.items()}
+    # too little footage (or none): the 16:9 generated-image visualizer; the clips aren't watched or used
+    from project import GENERATED_UNDER_S
+    generated = sum(durations.values()) < GENERATED_UNDER_S
     jobs.log(job, f"Preparing {len(originals)} footage file{'s' if len(originals) != 1 else ''}")
 
     # ---- analyse in parallel ----
@@ -406,8 +409,10 @@ def _run(job: jobs.Job, s: Services) -> None:
 
     def footage_task():
         jobs.set_step(job, "footage", "active")
-        if not originals:
-            jobs.log(job, "No footage: making a music visualizer")
+        if generated:
+            jobs.log(job, "No footage: making a music visualizer" if not originals else
+                     f"Less than 20 s of footage ({sum(durations.values()):.0f} s): making a lyric visualizer with a "
+                     "generated image instead")
             jobs.set_step(job, "footage", "done")
             return []
         jobs.log(job, "Watching the footage")
@@ -480,10 +485,10 @@ def _run(job: jobs.Job, s: Services) -> None:
 
     # ---- no footage: one lyric-derived symbol for every visualizer draft ----
     symbol_meta = None
-    if not originals and s.make_symbol is not None:
+    if generated and s.make_symbol is not None:
         symbol_meta = s.make_symbol(s.llm, lyrics_text, out, debug)
         if symbol_meta:
-            jobs.log(job, f"Chosen symbol: {symbol_meta['symbol']}. {symbol_meta.get('mapping', '')}".strip())
+            jobs.log(job, f"Chosen symbol: {symbol_meta['symbol'].rstrip('.')}. {symbol_meta.get('mapping', '')}".strip())
 
     # ---- build, render, judge each clip ----
     job.status = "rendering"
@@ -526,9 +531,12 @@ def _run(job: jobs.Job, s: Services) -> None:
                                       caption_style=job.caption_style, pack=pack, look=look, seed=i + 1,
                                       ai_pick=i >= AI_PICK_INDEX,
                                       **({"visual_styles": job.visual_styles, "symbol_placement": job.symbol_placement}
-                                         if not originals else {}))
+                                         if generated else {}))
             if symbol_meta and project.visual is not None:
                 project.visual.symbol = "symbol.png"
+                project.visual.artwork = symbol_meta.get("artwork")
+                project.visual.accent = symbol_meta.get("accent")
+            clip.width, clip.height = project.width, project.height
             cdir = out / cid
             cdir.mkdir(parents=True, exist_ok=True)
             text = project.model_dump_json(indent=1)

@@ -27,6 +27,14 @@ export interface Visual {
   rain: number; // 0-1, raindrops in front of the composition
   symbol?: string | null; // lyric-derived object image, relative to the job folder (e.g. "symbol.png")
   placement?: "beside" | "behind" | null; // missing: behind for portrait, beside for square/landscape
+  artwork?: string | null; // generated CD/cover artwork from the lyrics (the jewel-case style)
+  // the generated 16:9 visualizer's tree of choices; null on the 9:16 footage modes (they keep `style`)
+  typography?: "serif" | "caps" | null;
+  object?: "colour" | "mono" | "cd" | null;
+  weather?: "rain" | "dust" | null;
+  crimson?: boolean;
+  grain?: boolean;
+  accent?: string | null; // impact-word colour picked from the generated image
 }
 
 export interface Adjustment {

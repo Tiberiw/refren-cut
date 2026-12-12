@@ -12,8 +12,7 @@ import { DEFAULT_CAPTION_STYLE } from "@/lib/captionPresets";
 import { useFontFaces } from "@/lib/useFontFaces";
 import { BenchmarkPanel } from "./BenchmarkPanel";
 import { CaptionStylePanel } from "./CaptionStylePanel";
-import { VisualizerPicker } from "./VisualizerPicker";
-import { DEFAULT_VISUAL_STYLES } from "./visualizerDefaults";
+import { readDuration } from "@/lib/media";
 import { MiniWaveform } from "./MiniWaveform";
 
 function objectUrl(f: File): string | undefined {
@@ -56,8 +55,19 @@ export function NewJobForm({ onCreated }: { onCreated: (jobId: string) => void }
   const [song, setSong] = useState<File | string | null>(null); // string = a library/songs name
   const [lyrics, setLyrics] = useState("");
   const [footage, setFootage] = useState<(File | string)[]>([]); // string = a library/footage name
-  const [visualStyles, setVisualStyles] = useState<string[]>(DEFAULT_VISUAL_STYLES);
-  const [placement, setPlacement] = useState<"auto" | "beside" | "behind">("auto");
+  // footage length decides what Generate makes: under 20 s a 16:9 visualizer, 20-40 s a slow collage
+  const [seconds, setSeconds] = useState<Record<string, number>>({});
+  const keyOf = (f: File | string) => (typeof f === "string" ? `lib:${f}` : `file:${f.name}:${f.size}`);
+  useEffect(() => {
+    for (const f of footage) {
+      const k = keyOf(f);
+      if (k in seconds || typeof f === "string") continue;
+      void readDuration(f).then((s) => setSeconds((cur) => ({ ...cur, [k]: s })));
+    }
+  }, [footage, seconds]);
+  const known = footage.every((f) => keyOf(f) in seconds);
+  const total = footage.reduce((n, f) => n + (seconds[keyOf(f)] ?? 0), 0);
+  const band = footage.length === 0 ? "none" : !known ? "unknown" : total < 20 ? "short" : total < 40 ? "collage" : "edit";
   const [clipLength, setClipLength] = useState(30);
   const [style, setStyle] = useState<CaptionStyle>(DEFAULT_CAPTION_STYLE);
   const [busy, setBusy] = useState(false);
@@ -92,6 +102,8 @@ export function NewJobForm({ onCreated }: { onCreated: (jobId: string) => void }
       const stem = first.replace(/\.[^.]+$/, "");
       const txt = lib.lyrics.find((l) => l === `${stem}.txt`);
       setSong(first);
+      setSeconds((cur) => ({ ...cur, ...Object.fromEntries(Object.entries(lib.footage_seconds ?? {})
+        .map(([n, s]) => [`lib:${n}`, s])) }));
       setFootage(lib.footage);
       if (txt) setLyrics(await getLibraryLyrics(txt));
       else {
@@ -110,7 +122,6 @@ export function NewJobForm({ onCreated }: { onCreated: (jobId: string) => void }
     try {
       const { job_id } = await createJob({
         song, lyrics, footage, clipLength, captionStyle: style, benchmarkId,
-        ...(footage.length === 0 ? { visualStyles, symbolPlacement: placement } : {}),
       });
       onCreated(job_id);
     } catch (e) {
@@ -189,11 +200,16 @@ export function NewJobForm({ onCreated }: { onCreated: (jobId: string) => void }
               </div>
             )}
           </Field>
-          {footage.length === 0 && song && (
-            <Field label="Visualizer">
-              <VisualizerPicker styles={visualStyles} onStyles={setVisualStyles} placement={placement}
-                                onPlacement={setPlacement} />
-            </Field>
+          {band === "short" && (
+            <p role="status" className="rounded-md border border-subtle bg-surface px-3 py-2 text-xs text-primary">
+              Less than 20 s of footage ({Math.round(total)} s). Generate will make a 16:9 lyric visualizer with a
+              generated image instead; your clips won&apos;t be used.
+            </p>
+          )}
+          {band === "collage" && (
+            <p className="text-xs text-muted">
+              {Math.round(total)} s of footage: Generate will make a slow collage with your clips behind the lyrics.
+            </p>
           )}
           <Field label="Clip length">
             <Slider label="Clip length" value={clipLength} min={20} max={40} step={1} onChange={setClipLength}

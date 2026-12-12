@@ -214,3 +214,15 @@ describe("ClipCard TikTok trend", () => {
     expect(screen.queryByText(/TikTok trend|winning patterns/)).toBeNull();
   });
 });
+
+describe("ClipCard video shape", () => {
+  it("shows a 16:9 visualizer as landscape and a normal clip as 9:16", () => {
+    const { container, unmount } = render(
+      <ClipCard jobId="j" clip={{ ...clip("c1", { status: "ready" }), width: 1920, height: 1080 }} rank={1}
+                onEdit={noop} onVariant={noop} />);
+    expect((container.querySelector("[data-testid=clip-frame]") as HTMLElement).style.aspectRatio).toBe("1920 / 1080");
+    unmount();
+    const r = render(<ClipCard jobId="j" clip={clip("c2", { status: "ready" })} rank={2} onEdit={noop} onVariant={noop} />);
+    expect((r.container.querySelector("[data-testid=clip-frame]") as HTMLElement).style.aspectRatio).toBe("1080 / 1920");
+  });
+});

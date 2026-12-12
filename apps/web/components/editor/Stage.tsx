@@ -72,7 +72,9 @@ export function Stage({ Preview = StandIn, previewDrivesTime = false }:
   if (!project) return <div className="flex-1 bg-void" />;
   return (
     <section className="flex min-w-0 flex-1 flex-col items-center justify-center gap-3 bg-void p-4">
-      <div className="relative aspect-[9/16] h-full max-h-full min-h-0 overflow-hidden rounded-md border border-subtle bg-void">
+      <div style={{ aspectRatio: `${project.width} / ${project.height}` }}
+           className={`relative max-h-full min-h-0 max-w-full overflow-hidden rounded-md border border-subtle bg-void ${
+             project.width > project.height ? "w-full" : "h-full"}`}>
         <Preview project={project} t={t} playing={playing} />
         {safeZone && (
           <>

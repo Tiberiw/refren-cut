@@ -30,7 +30,8 @@ export interface StylePreset {
   impactFont: string; // impact words
   text: string; // colour of words not sung yet
   sung: string; // colour of sung words
-  impact: string[]; // impact-word colours (cycled on beats where there are several)
+  impact: string[]; // impact-word colour (the first one; one colour per draft)
+  palettes?: string[][]; // curated palettes: one per draft, one colour per phrase (Style E)
   glow: number; // neon glow strength on impact words, px at 1080 wide
   caps: boolean;
   size: number; // lyric size multiplier over the font's pool size
@@ -43,7 +44,7 @@ export interface StylePreset {
 const CENTRE: Record<Aspect, Zone> = {
   portrait: { x: 0.08, w: 0.84, y: 0.42 }, // keeps clear of the bottom 15% and the right-side buttons
   square: { x: 0.08, w: 0.84, y: 0.4 },
-  landscape: { x: 0.12, w: 0.76, y: 0.45 },
+  landscape: { x: 0.08, w: 0.5, y: 0.45 },
 };
 
 export const STYLES: Record<VisualStyle, StylePreset> = {
@@ -53,7 +54,7 @@ export const STYLES: Record<VisualStyle, StylePreset> = {
     text: "#BFC6CC", sung: "#FFFFFF", impact: ["#38B6FF"], glow: 26, caps: true, size: 1.0,
     rain: 0.75, specks: 0, layers: { reflection: true, symbol: "free" },
     zone: { portrait: { x: 0.06, w: 0.88, y: 0.5 }, square: { x: 0.08, w: 0.84, y: 0.42 },
-            landscape: { x: 0.15, w: 0.7, y: 0.4 } },
+            landscape: { x: 0.08, w: 0.5, y: 0.45 } },
   },
   B: {
     id: "B", name: "Vintage film reel & starfield", ready: true,
@@ -61,7 +62,7 @@ export const STYLES: Record<VisualStyle, StylePreset> = {
     text: "#9C9C9C", sung: "#F2F2F2", impact: ["#F2F2F2"], glow: 0, caps: false, size: 0.95,
     rain: 0, specks: 0.7, layers: { object: "reel", symbol: "off" },
     zone: { portrait: { x: 0.08, w: 0.84, y: 0.3 }, square: { x: 0.06, w: 0.52, y: 0.5 },
-            landscape: { x: 0.06, w: 0.54, y: 0.5 } }, // 5-62% of the width beside the reel
+            landscape: { x: 0.08, w: 0.5, y: 0.45 } }, // 5-62% of the width beside the reel
   },
   C: {
     id: "C", name: "Monochrome subway portrait & motion blur", ready: true,
@@ -70,7 +71,7 @@ export const STYLES: Record<VisualStyle, StylePreset> = {
     rain: 0, specks: 0,
     layers: { backdrop: "symbol-mono", grain: 0.35, streaks: true, symbol: "off" },
     zone: { portrait: { x: 0.08, w: 0.84, y: 0.6 }, square: { x: 0.08, w: 0.84, y: 0.6 },
-            landscape: { x: 0.12, w: 0.76, y: 0.6 } }, // middle/lower-middle band, 45-75% of the height
+            landscape: { x: 0.08, w: 0.5, y: 0.6 } }, // middle/lower-middle band, 45-75% of the height
   },
   D: {
     id: "D", name: "Jewel-case CD & editorial serif", ready: true,
@@ -79,13 +80,15 @@ export const STYLES: Record<VisualStyle, StylePreset> = {
     rain: 0.1, specks: 0,
     layers: { object: "case", wash: "#B3121F", symbol: "artwork" },
     zone: { portrait: { x: 0.08, w: 0.84, y: 0.3 }, square: { x: 0.08, w: 0.5, y: 0.5 },
-            landscape: { x: 0.08, w: 0.5, y: 0.5 } }, // 8-58% of the width beside the case
+            landscape: { x: 0.08, w: 0.5, y: 0.45 } }, // 8-58% of the width beside the case
   },
   E: {
     id: "E", name: "Multi-colour neon kinetic typography", ready: true,
     background: "#070709", font: "Poppins Black", impactFont: "Poppins Black",
     text: "#9A9AA6", sung: "#FFFFFF",
-    impact: ["#FF2DCB", "#2DE2FF", "#FF4FA3", "#9BFF3A", "#FFE53A", "#FF8A2D"], glow: 30, caps: false,
+    impact: ["#FF2DCB"], glow: 30, caps: false,
+    palettes: [["#FF2DCB", "#2DE2FF", "#B98CFF"], ["#FF8A2D", "#FFE53A", "#FF4FA3"], ["#9BFF3A", "#2DE2FF", "#FFFFFF"],
+               ["#FF4FA3", "#FF8A2D", "#FFFFFF"]],
     size: 1.05, rain: 0.25, specks: 0.5, layers: { symbol: "free" }, zone: CENTRE,
   },
   F: {

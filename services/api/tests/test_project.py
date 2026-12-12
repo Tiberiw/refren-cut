@@ -522,26 +522,6 @@ def test_no_footage_builds_a_visualizer(song):
     assert p.captions  # the lyrics are the picture
 
 
-def test_the_4_visualizer_drafts_get_4_different_styles(song):
-    styles = [build(song, [], durs={}, seed=s).visual.style for s in (1, 2, 3, 4)]
-    assert len(set(styles)) == 4 and "F" not in styles  # F has no reference yet
-
-
-def test_drafts_take_turns_through_the_chosen_styles(song):
-    from models import ClipPlan
-    plan = ClipPlan(why="w", part="chorus", start=48.32, length=30, style="normal", prefer_tags=[], reason="r",
-                    tiktok_caption="c")
-
-    def b(seed):
-        return build_project(job_id="j1", clip_id="c1", plan=plan, song=song, words=_words(), shots=[],
-                             footage_durations={}, vocal_peaks=[], caption_style=None, pack="punch", look="punchy",
-                             seed=seed, ai_pick=False, colors={}, hats=[], visual_styles=["B", "D"],
-                             symbol_placement="beside")
-    vis = [b(s).visual for s in (1, 2, 3, 4)]
-    assert [v.style for v in vis] == ["B", "D", "B", "D"]
-    assert all(v.placement == "beside" for v in vis)
-
-
 # ---------- slow collage / lyric overlay (tasks/visualizer.md) ----------
 
 def _few(n_files: int, seconds: float) -> tuple[list[Shot], dict]:
@@ -590,11 +570,31 @@ def test_collage_spreads_a_clips_pieces_and_stays_inside_the_file(song):
     assert all(s.footage_start + (s.length + FADE_S) * s.speed <= 20.0 + 1e-6 for s in p.shots[:-1])
 
 
-def test_enough_footage_keeps_the_normal_edit_with_the_lyric_overlay(song, shots):
+def test_40s_or_more_of_footage_is_the_normal_edit_with_the_lyric_overlay(song, shots):
     p = build(song, shots)  # 2 × 180 s of footage
-    assert p.visual is not None and p.visual.mode == "overlay"
+    assert p.visual is not None and p.visual.mode == "overlay" and (p.width, p.height) == (1080, 1920)
     assert not any(s.transition_in == "fade" for s in p.shots)
-    assert len(p.shots) > 15  # still the fast beat-cut edit
+    assert len(p.shots) > 15  # the fast beat-cut edit
+
+
+def test_20_to_40s_of_footage_is_a_collage_in_9_16(song):
+    shots, durs = _few(5, 7.0)  # 35 s
+    p = build(song, shots, durs=durs)
+    assert p.visual.mode == "collage" and (p.width, p.height) == (1080, 1920)
+    shots, durs = _few(5, 9.0)  # 45 s: enough for the normal edit
+    assert build(song, shots, durs=durs).visual.mode == "overlay"
+
+
+def test_under_20s_of_footage_is_a_generated_16_9_visualizer_without_the_clips(song):
+    shots, durs = _few(2, 8.0)  # 16 s
+    p = build(song, shots, durs=durs)
+    assert p.visual.mode == "visualizer" and p.shots == []
+    assert (p.width, p.height) == (1920, 1080)
+
+
+def test_no_footage_is_16_9(song):
+    p = build(song, [], durs={})
+    assert (p.width, p.height) == (1920, 1080) and p.visual.mode == "visualizer"
 
 
 def test_collage_order_changes_every_pass(song):
@@ -643,3 +643,19 @@ def test_the_length_is_a_maximum_never_exceeded(song, start, length):
 def test_the_clip_ends_where_a_section_ends_near_the_limit(song):
     s, e = fit_window(song, 96.32, 34)      # chorus 96.32, bridge ends 128.32 (32 s in)
     assert (s, e) == (96.32, 128.32)
+
+
+# ---------- generated visualizer variants (docs/superpowers/specs/2026-12-13-visualizer-variants-design.md) ----------
+
+def test_the_4_generated_drafts_are_spread_across_the_tree(song):
+    vis = [build(song, [], durs={}, seed=s).visual for s in (1, 2, 3, 4)]
+    assert {v.typography for v in vis} == {"serif", "caps"}
+    assert {v.object for v in vis} == {"colour", "mono", "cd"}
+    assert {v.weather for v in vis} == {"rain", "dust"}
+    assert len({(v.typography, v.object, v.weather) for v in vis}) == 4
+    assert {v.crimson for v in vis} == {True, False} and {v.grain for v in vis} == {True, False}
+
+
+def test_footage_modes_keep_their_lyric_styles(song, shots):
+    p = build(song, shots)
+    assert p.visual.mode == "overlay" and p.visual.typography is None and p.visual.object is None

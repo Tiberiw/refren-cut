@@ -273,11 +273,13 @@ export function setCaptionStyle(p: Project, style: CaptionStyle): Project {
 
 /** Music visualizer: change the style, symbol placement or rain. A style that isn't ready (F: reference
  *  pending) is refused; a footage project is left alone. */
-export function setVisual(p: Project, change: Partial<Pick<Visual, "style" | "placement" | "rain">>): Project {
+export function setVisual(p: Project, change: Partial<Pick<Visual, "style" | "placement" | "rain" | "typography" |
+  "object" | "weather" | "crimson" | "grain">>): Project {
   if (!p.visual) return p;
   if (change.style && !STYLES[change.style].ready) return p;
   const out = copy(p);
   out.visual = { ...out.visual!, ...change };
   if (change.rain !== undefined) out.visual.rain = Math.max(0, Math.min(1, change.rain));
+  if (change.weather) out.visual.rain = change.weather === "rain" ? 0.85 : 0; // rain follows the weather
   return out;
 }

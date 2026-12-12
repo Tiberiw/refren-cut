@@ -62,8 +62,9 @@ export function ClipCard({ jobId, clip, rank, originalRank, onEdit, onVariant, c
           <span className="rounded-full bg-yellow px-2 py-0.5 text-[11px] font-bold text-void">AI&apos;s pick · {length}</span>
         )}
       </div>
-      <div className={`relative mx-auto aspect-[9/16] max-w-full overflow-hidden rounded-lg bg-void ${
-        compact ? "h-44" : "h-[min(52vh,460px)]"}`}>
+      <div data-testid="clip-frame" style={{ aspectRatio: `${clip.width ?? 1080} / ${clip.height ?? 1920}` }}
+           className={`relative mx-auto max-w-full overflow-hidden rounded-lg bg-void ${
+        (clip.width ?? 1080) > (clip.height ?? 1920) ? "w-full" : compact ? "h-44" : "h-[min(52vh,460px)]"}`}>
         {ready && clip.video_url ? (
           <video src={clip.video_url} controls preload="metadata" playsInline className="h-full w-full object-contain" />
         ) : (

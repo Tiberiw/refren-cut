@@ -33,6 +33,8 @@ export interface ClipView {
   trend?: boolean; // a TikTok trend version (clips 4-5 when the job has a benchmark)
   trend_fit?: string | null; // "3/4": winning patterns it shares
   trend_notes?: string[];
+  width?: number; // the video's size: 1920x1080 for the generated visualizer
+  height?: number;
 }
 
 export interface TrendRule {
@@ -150,7 +152,8 @@ export function getDemo(): Promise<{ job_id: string | null }> {
   return request("/demo");
 }
 
-export function getLibrary(): Promise<{ songs: string[]; lyrics: string[]; footage: string[] }> {
+export function getLibrary(): Promise<{ songs: string[]; lyrics: string[]; footage: string[];
+                                       footage_seconds?: Record<string, number> }> {
   return request("/library");
 }
 

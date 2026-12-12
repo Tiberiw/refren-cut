@@ -11,7 +11,8 @@ LYRICS = "Te-ai săturat de scuze,\nHusa telefonului s-a îndrăgostit de poza t
 def answer(obj="a cracked phone case holding a faded photo", **kw):
     return json.dumps({"theme": "regret after a breakup", "conflict": "wanting to be forgiven vs being erased",
                        "symbol": obj, "mapping": "The case kept her photo even after she erased him.",
-                       "image_prompt": f"{obj}, isolated, dark background, soft ambient light", **kw})
+                       "image_prompt": f"{obj}, dark background, soft ambient light",
+                       "artwork_prompt": "an album cover for a song about apologies", **kw})
 
 
 def test_choice_reads_the_whole_lyrics_and_keeps_the_mapping(tmp_path):
@@ -44,13 +45,15 @@ def test_image_is_made_once_per_lyrics(tmp_path):
         dst.write_bytes(b"\x89PNG fake")
         return dst
 
+
     for job in ("j1", "j2"):
         res = sym.make_symbol(FakeLlm([answer()]), LYRICS, tmp_path / job, tmp_path / job / "debug",
                               generate=generate, cache_dir=tmp_path / "cache")
         assert res is not None and (tmp_path / job / "symbol.png").read_bytes() == b"\x89PNG fake"
+        assert (tmp_path / job / "artwork.png").is_file() and res["artwork"] == "artwork.png"
         meta = json.loads((tmp_path / job / "analysis" / "symbol.json").read_text(encoding="utf-8"))
         assert meta["symbol"].startswith("a cracked phone case") and meta["mapping"]
-    assert len(made) == 1
+    assert len(made) == 2  # the scene and the CD artwork, once per lyrics
 
 
 def test_a_failed_image_means_no_symbol_not_a_failed_job(tmp_path):
@@ -59,3 +62,49 @@ def test_a_failed_image_means_no_symbol_not_a_failed_job(tmp_path):
 
     assert sym.make_symbol(FakeLlm([answer()]), LYRICS, tmp_path / "j", tmp_path / "d", generate=generate,
                            cache_dir=tmp_path / "cache") is None
+
+
+def test_the_scene_prompt_enforces_the_16_9_layout_and_a_lit_not_creepy_object(tmp_path):
+    prompts = []
+
+    def generate(prompt, dst):
+        prompts.append(prompt)
+        dst.write_bytes(b"png")
+        return dst
+
+    sym.make_symbol(FakeLlm([answer()]), LYRICS, tmp_path / "j", tmp_path / "d", generate=generate,
+                    cache_dir=tmp_path / "cache")
+    scene, artwork = prompts
+    assert "16:9" in scene and "right" in scene and "left" in scene
+    assert "clearly lit" in scene and "creepy" in scene  # 'not creepy' (user feedback on the dark rose)
+    assert "16:9" in artwork and "no text" in artwork.lower()
+
+
+def test_generated_images_are_exactly_1920x1080(tmp_path):
+    import subprocess
+    src = tmp_path / "raw.png"
+    subprocess.run(["ffmpeg", "-y", "-v", "error", "-f", "lavfi", "-i", "color=c=gray:s=1376x768", "-frames:v", "1",
+                    str(src)], check=True)
+    out = sym.to_1920x1080(src)
+    probe = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "stream=width,height", "-of", "csv=p=0",
+                            str(out)], capture_output=True, text=True, check=True).stdout.strip()
+    assert probe == "1920,1080"
+
+
+def test_accent_colour_is_the_images_vivid_colour_made_readable(tmp_path):
+    import subprocess
+    src = tmp_path / "scene.png"  # a dark frame with a deep pink object on the right
+    subprocess.run(["ffmpeg", "-y", "-v", "error", "-f", "lavfi", "-i", "color=c=0x101014:s=320x180",
+                    "-vf", "drawbox=x=220:y=60:w=60:h=60:color=0xB0306A:t=fill", "-frames:v", "1", str(src)], check=True)
+    hexc = sym.accent_color(src)
+    r, g, b = (int(hexc[i:i + 2], 16) for i in (1, 3, 5))
+    assert r > g and r > b  # pink, not the dark background
+    assert 0.2126 * r + 0.7152 * g + 0.0722 * b >= 140  # light enough to read on dark
+
+
+def test_accent_colour_of_a_grey_image_falls_back_to_off_white(tmp_path):
+    import subprocess
+    src = tmp_path / "grey.png"
+    subprocess.run(["ffmpeg", "-y", "-v", "error", "-f", "lavfi", "-i", "color=c=gray:s=160x90", "-frames:v", "1",
+                    str(src)], check=True)
+    assert sym.accent_color(src) == "#F2F2F2"

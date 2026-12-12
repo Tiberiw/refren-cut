@@ -324,3 +324,26 @@ describe("Tool rail on a collage or overlay reel", () => {
     expect(screen.getByRole("button", { name: /Visual/ })).toBeTruthy();
   });
 });
+
+describe("Visual drawer on a generated 16:9 visualizer", () => {
+  const gen = () => {
+    const p = base();
+    p.width = 1920; p.height = 1080; p.shots = [];
+    p.visual = { style: "A", mode: "visualizer", rain: 0.85, symbol: "symbol.png", typography: "serif", object: "colour",
+                 weather: "rain", crimson: false, grain: false, accent: "#C9A070" };
+    return p;
+  };
+  it("offers the tree: typography, object, weather and the extras (no A-F styles)", async () => {
+    const { VisualDrawer } = await import("./drawers/VisualDrawer");
+    editorStore.setState({ project: gen() });
+    render(<VisualDrawer />);
+    for (const name of ["Serif", "Caps", "Colour image", "Black & white", "CD case", "Rain", "Dust"])
+      expect(screen.getByRole("button", { name })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /^A\b/ })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Caps" }));
+    fireEvent.click(screen.getByRole("button", { name: "CD case" }));
+    fireEvent.click(screen.getByRole("button", { name: "Dust" }));
+    fireEvent.click(screen.getByRole("switch", { name: "Crimson opening" }));
+    expect(project().visual).toMatchObject({ typography: "caps", object: "cd", weather: "dust", crimson: true });
+  });
+});

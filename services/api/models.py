@@ -3,7 +3,7 @@
 import re
 from typing import Literal
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 
 from config import FONT_POOL
 
@@ -133,6 +133,15 @@ class Visual(BaseModel):
     rain: float = Field(default=0.5, ge=0.0, le=1.0)
     symbol: str | None = None  # lyric-derived object image, relative to out/<job>/ (e.g. "symbol.png")
     placement: Literal["beside", "behind"] | None = None  # missing: by aspect ratio (composition)
+    artwork: str | None = None  # generated CD/cover artwork from the lyrics, relative to out/<job>/
+    # the generated 16:9 visualizer's tree of choices (docs/superpowers/specs/2026-12-13-visualizer-variants-design.md);
+    # None on the 9:16 footage modes, which keep `style`
+    typography: Literal["serif", "caps"] | None = None
+    object: Literal["colour", "mono", "cd"] | None = None
+    weather: Literal["rain", "dust"] | None = None
+    crimson: bool = False  # opening crimson wash
+    grain: bool = False  # film grain
+    accent: str | None = None  # impact-word colour picked from the generated image
 
 
 class Project(BaseModel):
@@ -142,8 +151,8 @@ class Project(BaseModel):
     song_start: float
     length: float
     fps: Literal[30] = 30
-    width: Literal[1080] = 1080
-    height: Literal[1920] = 1920
+    width: Literal[1080, 1920] = 1080  # 1080×1920 clips; 1920×1080 only for the generated 16:9 visualizer
+    height: Literal[1920, 1080] = 1920
     part: Part
     style: Style
     pack: PackId
@@ -159,6 +168,12 @@ class Project(BaseModel):
     markers: Markers = Field(default_factory=Markers)
     meta: Meta = Field(default_factory=Meta)
     visual: Visual | None = None
+
+    @model_validator(mode="after")
+    def _frame(self) -> "Project":
+        if (self.width, self.height) not in ((1080, 1920), (1920, 1080)):
+            raise ValueError("A project is 1080×1920, or 1920×1080 for the generated visualizer")
+        return self
 
 
 # ---------- analysis ----------
@@ -355,6 +370,8 @@ class ClipView(BaseModel):
     trend: bool = False                  # a TikTok trend version (clips 4-5 when the job has a benchmark)
     trend_fit: str | None = None         # "3/4": what the rendered trend version shares with the winners
     trend_notes: list[str] = []
+    width: int = 1080  # the video's size: 1920x1080 for the generated visualizer
+    height: int = 1920
 
 
 class JobView(BaseModel):

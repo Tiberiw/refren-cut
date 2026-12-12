@@ -298,7 +298,8 @@ def make_variant(s: Any, job: jobs.Job, clip_id: str) -> str:
     _write(clip_dir(job.id, vid), p)
 
     jobs.add_clip(job, ClipView(clip_id=vid, status="rendering", part=p.part, length=p.length, ai_pick=False,
-                                reason=p.meta.reason, tiktok_caption=p.meta.tiktok_caption, variant_of=clip_id),
+                                reason=p.meta.reason, tiktok_caption=p.meta.tiktok_caption, variant_of=clip_id,
+                                width=p.width, height=p.height),
                   after=siblings[-1] if siblings else clip_id)
     jobs.log(job, f"Making another version of {clip_id}: {p.part.replace('_', ' + ')} at "
                   f"{int(p.song_start // 60)}:{int(p.song_start % 60):02d}, {pack} pack")

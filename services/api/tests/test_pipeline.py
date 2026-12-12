@@ -60,12 +60,13 @@ class Calls:
 
 
 def fake_services(calls: Calls, *, llm_answers=None, render_fails=(), align_fails=False, song_fails=False,
-                  make_symbol=None):
+                  make_symbol=None, footage_seconds=60.0):
     def build_project(**kw) -> Project:
         calls.built.append(kw)
         p = Project.model_validate(json.loads(FIXTURE.read_text(encoding="utf-8")))
         from models import Visual
-        return p.model_copy(update={"visual": None if kw["shots"] else Visual(style="A"),
+        frame = {} if kw["shots"] else {"width": 1920, "height": 1080}
+        return p.model_copy(update={**frame, "visual": None if kw["shots"] else Visual(style="A"),
                                     "job_id": kw["job_id"], "clip_id": kw["clip_id"], "length": kw["plan"].length,
                                     "part": kw["plan"].part, "pack": kw["pack"], "look": kw["look"],
                                     "caption_style": kw["caption_style"],
@@ -100,7 +101,7 @@ def fake_services(calls: Calls, *, llm_answers=None, render_fails=(), align_fail
         prepare_song=touch,
         make_proxy=touch,
         thumbnail=lambda src, t, dst: touch(src, dst),
-        probe_duration=lambda p: 60.0,
+        probe_duration=lambda p: footage_seconds,
         analyse_song=analyse_song,
         analyse_song_fallback=lambda wav: SONG.model_copy(update={"sections": []}),
         waveform_peaks=lambda wav: [0.1, 0.9, 0.4],
@@ -757,3 +758,27 @@ def test_without_a_benchmark_still_4_clips_and_no_trend(job):
     calls = run(job)
     assert sorted(job.clips) == ["c1", "c2", "c3", "c4"]
     assert not any(b["plan"].trend for b in calls.built)
+
+
+def test_under_20s_of_footage_makes_the_generated_visualizer_without_watching_it(job, paths):
+    watched, made = [], []
+
+    def make_symbol(llm, lyrics, out_dir, debug_dir):
+        made.append(1)
+        return None
+
+    calls = Calls()
+    services = fake_services(calls, make_symbol=make_symbol, footage_seconds=6.0)  # 2 files × 6 s = 12 s
+    orig = services.analyse_footage
+    services.analyse_footage = lambda *a, **kw: watched.append(1) or orig(*a, **kw)
+    pipeline.run_job_sync(job, services)
+    v = jobs.view(job)
+    assert v.status == "done" and all(c.status == "ready" for c in v.clips)
+    assert watched == [] and made == [1]
+    assert all(b["shots"] == [] for b in calls.built)
+    assert any("Less than 20 s of footage" in l.msg for l in v.log)
+
+
+def test_clip_cards_know_the_video_size(job, paths):
+    pipeline.run_job_sync(job, fake_services(Calls(), footage_seconds=6.0))  # 12 s: the 16:9 visualizer
+    assert all((c.width, c.height) == (1920, 1080) for c in jobs.view(job).clips)
