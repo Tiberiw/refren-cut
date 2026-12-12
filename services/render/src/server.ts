@@ -1,7 +1,7 @@
 // Render service: POST /render {project, assetBase, fontBase, outPath} → MP4 at outPath.
 // Bundles the composition once at startup and renders one clip at a time.
 import { bundle } from "@remotion/bundler";
-import { renderMedia, selectComposition } from "@remotion/renderer";
+import { ensureBrowser, renderMedia, selectComposition } from "@remotion/renderer";
 import express from "express";
 import os from "node:os";
 import path from "node:path";
@@ -82,8 +82,17 @@ app.post("/render", async (req, res) => {
   }
 });
 
+// A failed render must never take the whole service down (Remotion can reject a second, unawaited
+// promise, e.g. when the browser download fails with no network); log it and keep serving.
+process.on("unhandledRejection", (e) => console.error("unhandled rejection (service stays up):", e));
+process.on("uncaughtException", (e) => console.error("uncaught exception (service stays up):", e));
+
 app.listen(PORT, () => {
   console.log(`render service on http://localhost:${PORT}, bundling composition…`);
+  // Get the headless browser now, not during the first render (it is a ~130 MB download the first time).
+  ensureBrowser()
+    .then(() => console.log("headless browser ready"))
+    .catch((e) => console.error("headless browser missing (run `npx remotion browser ensure` with internet):", e));
   getServeUrl()
     .then(() => console.log("composition bundled, ready"))
     .catch((e) => console.error("bundle failed", e));
