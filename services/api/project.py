@@ -128,7 +128,9 @@ def _fill(slots: list[float], shots: list[Shot], durations: dict[str, float], pr
     pool = _Footage(durations)
     total = sum(max(0.0, min(s.end, durations.get(s.footage, s.end)) - s.start) for s in shots)
     need_total = sum(slots)
-    factor = 1.0 if total >= need_total else max(0.5, total / need_total) if need_total else 1.0
+    # Short footage: slow every slowable shot by one factor, with 10% slack so leftover pieces too small
+    # for a slot don't force a repeat at the end.
+    factor = 1.0 if total >= need_total or not need_total else max(0.5, 0.9 * total / need_total)
     used_refs: set[str] = set()
     remainder_n: dict[str, int] = {}
     picks: list[_Pick] = []
@@ -176,7 +178,9 @@ def _fill(slots: list[float], shots: list[Shot], durations: dict[str, float], pr
         if cands:
             (a, _, n), s = max(cands, key=lambda c: (c[0][2], c[1].score))
             remainder_n[s.id] = remainder_n.get(s.id, 0) + 1
-            take(s, f"{s.id}~{remainder_n[s.id]}", a, slot, n / slot if n < slot else 1.0)
+            # same slow-down as everything else when footage is short, so it doesn't run out early
+            speed = (factor if n >= slot * factor - EPS else n / slot) if can_slow(s) else 1.0
+            take(s, f"{s.id}~{remainder_n[s.id]}", a, slot, speed)
             continue
         # d) last resort: any free footage in any file, else the best shot again (never crash)
         best = None
@@ -184,13 +188,18 @@ def _fill(slots: list[float], shots: list[Shot], durations: dict[str, float], pr
             a, b = pool.free(file, 0.0, dur)
             if best is None or b - a > best[2] - best[1]:
                 best = (file, a, b)
-        if best and best[2] - best[1] > EPS:
+        if best and best[2] - best[1] >= slot * 0.5 - EPS:
             file, a, b = best
             s = Shot(id=f"{file}@{a:.2f}", footage=file, start=a, end=b, score=0.0)
             take(s, s.id, a, slot, (b - a) / slot)
         else:
+            # footage truly exhausted: repeat, but spread the starts over the file instead of one moment
             s = max(shots, key=lambda x: x.score)
-            take(s, f"{s.id}~r{len(picks)}", s.start, slot, 0.5)
+            dur = durations.get(s.footage, s.end)
+            span = slot * 0.5
+            room = max(0.0, dur - span)
+            a = (len(picks) * 0.618034 * dur) % room if room > EPS else 0.0
+            take(s, f"{s.id}~r{len(picks)}", a, slot, 0.5)
     return picks
 
 
@@ -274,7 +283,7 @@ def build_project(*, job_id: str, clip_id: str, plan: ClipPlan, song: SongAnalys
     chorus_starts = [x.start - s for x in song.sections if x.label == "chorus"]
     rng = random.Random(seed)
     audio = Audio(src="song.wav", fade_in=rng.choice([0.0, 0.4]), fade_out=rng.choice([0.0, 0.8]))
-    return Project(
+    project = Project(
         job_id=job_id, clip_id=clip_id, song_start=s, length=length,
         part=plan.part, style=plan.style, pack=pack, look=look, seed=seed,
         caption_style=caption_style or CaptionStyle(), adjustment=LOOKS[look].model_copy(),
@@ -282,6 +291,7 @@ def build_project(*, job_id: str, clip_id: str, plan: ClipPlan, song: SongAnalys
         captions=build_lines(words, s, e), audio=audio, markers=markers,
         meta=Meta(reason=plan.reason, tiktok_caption=plan.tiktok_caption, ai_pick=ai_pick, edited_by="ai"),
     )
+    return validate_project(project, song)
 
 
 # ---------- validate ----------

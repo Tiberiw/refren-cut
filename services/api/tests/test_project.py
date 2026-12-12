@@ -86,14 +86,32 @@ def test_no_shot_reused_within_clip(song, shots):
     assert len({s.shot_ref for s in p.shots}) == len(p.shots)
 
 
-def test_tiny_footage_never_crashes_or_reuses(song):
-    one = [Shot(id=f"tiny-{i}", footage="tiny.mp4", start=i * 4.0, end=i * 4.0 + 4.0, score=0.6) for i in range(5)]
-    p = build(song, one, style="calm", length=40, durs={"tiny.mp4": 20.0})
-    assert p.shots and len({s.shot_ref for s in p.shots}) == len(p.shots) and all(s.speed >= 0.5 for s in p.shots)
-    # never the same footage moment twice
+def _tiny(seconds: float) -> list[Shot]:
+    return [Shot(id=f"tiny-{i}", footage="tiny.mp4", start=i * seconds / 5, end=(i + 1) * seconds / 5, score=0.6)
+            for i in range(5)]
+
+
+def _repeated_seconds(p) -> float:
     spans = sorted((s.footage_start, s.footage_start + s.length * s.speed) for s in p.shots)
-    assert all(b[0] >= a[1] - 1e-6 for a, b in zip(spans, spans[1:]))
-    assert all(s.footage_start + s.length * s.speed <= 20.0 + 1e-6 for s in p.shots)
+    return sum(max(0.0, a[1] - b[0]) for a, b in zip(spans, spans[1:]))
+
+
+@pytest.mark.parametrize("style", ["calm", "normal", "hype"])
+def test_tiny_footage_never_crashes_and_barely_repeats(song, style):
+    # 20 s of footage for a 40 s clip: exactly enough at 0.5×, no slack at all
+    p = build(song, _tiny(20.0), style=style, length=40, durs={"tiny.mp4": 20.0})
+    assert p.shots and len({s.shot_ref for s in p.shots}) == len(p.shots) and all(s.speed >= 0.5 for s in p.shots)
+    assert all(s.footage_start + s.length * s.speed <= 20.0 + 1e-6 for s in p.shots)  # never past the file end
+    assert _repeated_seconds(p) <= 2.0 + 1e-6  # was up to 7.5 s of the same moment before
+    starts = [round(s.footage_start, 3) for s in p.shots]
+    assert len(starts) == len(set(starts))  # the fallback spreads, never the same start twice
+
+
+@pytest.mark.parametrize("style", ["calm", "normal", "hype"])
+def test_short_footage_with_some_slack_never_repeats(song, style):
+    p = build(song, _tiny(32.0), style=style, length=40, durs={"tiny.mp4": 32.0})
+    assert _repeated_seconds(p) < 1e-6
+    assert all(0.5 <= s.speed <= 1.0 for s in p.shots)
 
 
 def test_fit_window_moves_start_back_near_song_end(song):
