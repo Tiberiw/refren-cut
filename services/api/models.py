@@ -262,9 +262,11 @@ class TrendBrief(BaseModel):
     scanned_at: str
     n_videos: int
     n_watched: int
+    n_measured: int = 0
     rules: list[TrendRule] = []
     hashtags: list[str] = []
     top: list[TopVideo] = []
+    profile: dict[str, float] = {}      # winners' measured means: cuts_per_s, on_beat, hook_s, duration
 
 
 BenchmarkStatus = Literal["scanning", "watching", "done", "failed"]

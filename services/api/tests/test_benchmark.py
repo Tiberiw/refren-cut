@@ -2,7 +2,7 @@ import json
 
 import benchmark
 from llm import LlmError
-from models import TikTokVideo, TrendBrief, VideoEdit
+from models import Measures, TikTokVideo, TrendBrief, VideoEdit
 from fakes import FakeLlm
 
 
@@ -69,9 +69,15 @@ def test_engagement_is_shares_plus_saves_over_views():
     assert benchmark.engagement(video(1, views=1000, shares=30, saves=20)) == 0.05
 
 
+def _measures(vids, n_win=4):
+    return {v.id: Measures(duration=v.duration, cuts=0, cuts_per_s=2.0 if i < n_win else 0.3,
+                           on_beat=0.9 if i < n_win else 0.3, hook_s=0.5 if i < n_win else 3.0)
+            for i, v in enumerate(vids)}
+
+
 def test_distil_names_the_differences_with_both_values():
     vids, edits = _scan()
-    b = benchmark.distil("#muzicaromaneasca", "RO", vids, edits, cover)
+    b = benchmark.distil("#muzicaromaneasca", "RO", vids, edits, cover, measures=_measures(vids))
     assert isinstance(b, TrendBrief) and b.n_videos == 20 and b.n_watched == 20
     texts = {r.text: r for r in b.rules}
     assert 3 <= len(b.rules) <= 8
@@ -242,3 +248,33 @@ def test_distil_keeps_only_hashtags_at_least_2_winners_use():
     b = benchmark.distil("q", "RO", vids, edits, cover)
     assert "#inna" not in b.hashtags and "#smiley" not in b.hashtags
     assert "#popromanesc" in b.hashtags
+
+
+def test_cut_pace_beats_and_hook_come_from_code_not_gemini():
+    vids, edits = _scan()
+    b = benchmark.distil("q", "RO", vids, edits, cover, measures=_measures(vids))
+    rules = {r.text: r for r in b.rules}
+    assert (rules["Cuts on a beat"].winners, rules["Cuts on a beat"].others) == ("90%", "30%")
+    assert (rules["Seconds until the hook"].winners, rules["Seconds until the hook"].others) == ("0.5", "3.0")
+    assert b.n_measured == 20
+    assert b.profile == {"cuts_per_s": 2.0, "on_beat": 0.9, "hook_s": 0.5, "duration": 12.0}
+
+
+def test_without_measurements_gemini_cut_counts_are_not_used():
+    vids, edits = _scan()
+    b = benchmark.distil("q", "RO", vids, edits, cover)
+    assert "Cuts per second" not in {r.text for r in b.rules}
+    assert b.n_measured == 0
+
+
+def test_a_scan_measures_every_downloaded_video(out):
+    scan = FakeScan()
+    make = scan.__call__
+
+    def with_measure():
+        s = make()
+        s.measure = lambda mp4: Measures(duration=15, cuts=10, cuts_per_s=0.66, on_beat=0.8, hook_s=0.4)
+        return s
+
+    got = finish(benchmark.start("#a", services=with_measure))
+    assert got.brief.n_measured == 12

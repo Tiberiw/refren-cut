@@ -18,7 +18,7 @@ from pydantic import BaseModel
 
 import config
 from llm import Llm, LlmError, load_prompt
-from models import BenchmarkView, TikTokVideo, TopVideo, TrendBrief, TrendRule, VideoEdit
+from models import BenchmarkView, Measures, TikTokVideo, TopVideo, TrendBrief, TrendRule, VideoEdit
 
 BATCH = 10
 MAX_WATCH_S = 120      # longer videos aren't short-form edits; Gemini skips them
@@ -71,12 +71,21 @@ def _groups(videos: list[TikTokVideo]) -> tuple[list[TikTokVideo], list[TikTokVi
     return ranked[:k], ranked[-k:]
 
 
-def _features(v: TikTokVideo, e: VideoEdit | None) -> dict[str, float]:
+def _features(v: TikTokVideo, e: VideoEdit | None, m: Measures | None = None) -> dict[str, float]:
+    """Cut pace, cuts on a beat and hook time come from code (measure.py); Gemini sees ~1 frame a second and
+    misses fast cuts, so its cut counts are never used. Gemini's hook time only stands in when there is no
+    measurement. Captions, text hook, part, faces and format come from Gemini."""
     f: dict[str, float] = {"duration": v.duration}
     if e:
         f.update(opens_on_hook=float(e.part in ("chorus", "hook", "drop")), hook_s=e.hook_s,
-                 cuts_per_s=e.cuts / v.duration if v.duration else 0.0, caption_words=e.caption_words,
-                 karaoke=float(e.karaoke), text_hook=float(e.text_hook), face_first_2s=float(e.face_first_2s))
+                 caption_words=e.caption_words, karaoke=float(e.karaoke), text_hook=float(e.text_hook),
+                 face_first_2s=float(e.face_first_2s))
+    if m:
+        f["cuts_per_s"] = m.cuts_per_s
+        if m.on_beat is not None:
+            f["on_beat"] = m.on_beat
+        if m.hook_s is not None:
+            f["hook_s"] = m.hook_s
     return f
 
 
@@ -85,6 +94,7 @@ _LABELS: dict[str, tuple[str, bool]] = {
     "opens_on_hook": ("Open on the chorus, hook or drop", True),
     "hook_s": ("Seconds until the hook", False),
     "cuts_per_s": ("Cuts per second", False),
+    "on_beat": ("Cuts on a beat", True),
     "caption_words": ("Caption words per line", False),
     "karaoke": ("Word-by-word karaoke captions", True),
     "text_hook": ("A text hook on screen in the first 3 s", True),
@@ -126,11 +136,20 @@ def _format_rule(win: list[VideoEdit], rest: list[VideoEdit]) -> TrendRule | Non
     return TrendRule(text=f"Format: {fmt.replace('_', ' ')}", winners=_fmt(share_w, True), others=_fmt(share_o, True))
 
 
+PROFILE_KEYS = ("cuts_per_s", "on_beat", "hook_s", "duration")
+
+
 def distil(query: str, country: str, videos: list[TikTokVideo], edits: dict[str, VideoEdit],
-           cover_url: Callable[[TikTokVideo], str], scanned_at: str | None = None) -> TrendBrief:
+           cover_url: Callable[[TikTokVideo], str], scanned_at: str | None = None,
+           measures: dict[str, Measures] | None = None) -> TrendBrief:
+    measures = measures or {}
     pool = [v for v in videos if v.views >= MIN_VIEWS]
     win, rest = _groups(pool)
-    rules = _rules([_features(v, edits.get(v.id)) for v in win], [_features(v, edits.get(v.id)) for v in rest])
+    win_f = [_features(v, edits.get(v.id), measures.get(v.id)) for v in win]
+    rules = _rules(win_f, [_features(v, edits.get(v.id), measures.get(v.id)) for v in rest])
+    # the winners' measured numbers: what the judge compares our clips to (trend match)
+    profile = {k: round(statistics.mean(vals), 3) for k in PROFILE_KEYS
+               if (vals := [f[k] for v, f in zip(win, win_f) if k in f and (k == "duration" or v.id in measures)])}
     fr = _format_rule([edits[v.id] for v in win if v.id in edits], [edits[v.id] for v in rest if v.id in edits])
     if fr and len(rules) < MAX_RULES:
         rules.append(fr)
@@ -142,8 +161,9 @@ def distil(query: str, country: str, videos: list[TikTokVideo], edits: dict[str,
            for v in sorted(pool, key=engagement, reverse=True)[:3]]
     return TrendBrief(query=query, country=country,
                       scanned_at=scanned_at or datetime.now(timezone.utc).isoformat(timespec="seconds"),
-                      n_videos=len(pool), n_watched=sum(v.id in edits for v in pool), rules=rules,
-                      hashtags=hashtags, top=top)
+                      n_videos=len(pool), n_watched=sum(v.id in edits for v in pool),
+                      n_measured=sum(v.id in measures for v in pool), rules=rules, hashtags=hashtags, top=top,
+                      profile=profile if measures else {})
 
 
 def brief_text(b: TrendBrief | None) -> str:
@@ -151,7 +171,7 @@ def brief_text(b: TrendBrief | None) -> str:
     if b is None:
         return "No TikTok benchmark for this job."
     lines = [f'Benchmark: {b.n_videos} top TikToks for "{b.query}" ({b.country}), scanned {b.scanned_at}; '
-             f"Gemini watched {b.n_watched} of them.",
+             f"code measured cuts, beats and hook time on {b.n_measured} of them, Gemini watched {b.n_watched}.",
              "Winners = the top 20% by (shares + saves) / views; others = the bottom 20%."]
     lines += [f"- {r.text}: winners {r.winners}, others {r.others}" for r in b.rules]
     if b.hashtags:
@@ -174,14 +194,18 @@ class ScanServices:
     fetch: Callable[[str, int, str], list[TikTokVideo]]     # (query, n, country)
     download: Callable[[TikTokVideo, Path], TikTokVideo]
     llm: Llm
+    measure: Callable[[Path], Measures | None] | None = None     # None: no code measurements
 
 
 def real_scan_services() -> ScanServices:
     import tiktok
     from llm import GeminiLlm
 
+    import measure
+
     return ScanServices(fetch=lambda q, n, c: tiktok.fetch(q, n, country=c),
-                        download=lambda v, folder: tiktok.download(v, folder), llm=GeminiLlm())
+                        download=lambda v, folder: tiktok.download(v, folder), llm=GeminiLlm(),
+                        measure=measure.measure)
 
 
 _scans: dict[str, BenchmarkView] = {}
@@ -256,12 +280,24 @@ def _scan(scan_id: str, make_services: Callable[[], ScanServices]) -> None:
         _set(scan_id, status="watching", message=f"Watching {len(videos)} TikToks")
         with ThreadPoolExecutor(max_workers=8) as tp:
             videos = list(tp.map(lambda v: s.download(v, d / "videos"), videos))
-        edits = watch(s.llm, videos, d / "videos", d / "debug")
+        measured: dict[str, Measures] = {}
+        with ThreadPoolExecutor(max_workers=4) as tp:
+            todo = [v for v in videos if v.mp4 and v.duration <= MAX_WATCH_S] if s.measure else []
+            jobs = {v.id: tp.submit(s.measure, d / "videos" / v.mp4) for v in todo}
+            edits = watch(s.llm, videos, d / "videos", d / "debug")   # Gemini meanwhile
+            for vid, fut in jobs.items():
+                try:
+                    if (m := fut.result()) is not None:
+                        measured[vid] = m
+                except Exception:  # noqa: BLE001 — an unmeasurable video is just left out
+                    pass
         brief = distil(view.query, view.country, videos, edits,
-                       lambda v: f"{config.API_BASE}/benchmark/{scan_id}/files/videos/{v.cover}")
+                       lambda v: f"{config.API_BASE}/benchmark/{scan_id}/files/videos/{v.cover}",
+                       measures=measured)
         d.mkdir(parents=True, exist_ok=True)
         (d / "videos.json").write_text(json.dumps(
-            [{**v.model_dump(mode="json"), "edit": edits[v.id].model_dump() if v.id in edits else None}
+            [{**v.model_dump(mode="json"), "edit": edits[v.id].model_dump() if v.id in edits else None,
+              "measures": measured[v.id].model_dump() if v.id in measured else None}
              for v in videos], ensure_ascii=False, indent=1), encoding="utf-8")
         (d / "brief.json").write_text(brief.model_dump_json(indent=1), encoding="utf-8")
         _set(scan_id, status="done", message=f"Benchmarked against {brief.n_videos} TikToks", brief=brief)
