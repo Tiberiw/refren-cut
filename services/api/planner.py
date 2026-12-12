@@ -83,7 +83,8 @@ def validate_plans(raw: PlanSet, moments: list[Moment], user_length: int,
     for i, c in enumerate(clips):
         m = _nearest(moments, c.start)
         length = user_length if i != AI_PICK_INDEX else min(max(c.length, lo), hi)
-        fixed.append(c.model_copy(update={"start": m.start, "part": m.part, "length": length}))
+        # trend is set only by code (add_trend_versions), never taken from the LLM
+        fixed.append(c.model_copy(update={"start": m.start, "part": m.part, "length": length, "trend": None}))
     return PlanSet(clips=_rebalance(fixed, moments, hashtags))
 
 

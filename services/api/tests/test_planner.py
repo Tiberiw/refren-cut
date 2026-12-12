@@ -136,3 +136,16 @@ def test_trends_go_into_the_prompt(moments, shots, tmp_path):
 def test_default_plans_use_the_benchmark_hashtags(moments):
     plans = default_plans(moments, 30, hashtags=["#popromanesc", "#muzicanoua"])
     assert all(c.tiktok_caption.endswith("#popromanesc #muzicanoua") for c in plans.clips)
+
+
+def test_the_llm_cannot_mark_a_clip_as_a_trend_version(moments, shots, tmp_path):
+    from models import TrendEdit
+    raw = json.loads(GOOD)
+    raw["clips"][2]["trend"] = {"cut_every_s": 2.0, "length": 24.9}   # what Gemini did on 13 Dec
+    trend = TrendEdit(cut_every_s=2.2, length=25)
+    ps = plan_clips(FakeLlm([json.dumps(raw)]), moments=moments, shots=shots, user_length=30, debug_dir=tmp_path,
+                    trend=trend)
+    assert [c.trend is not None for c in ps.clips] == [False, False, False, True, True]
+    assert ps.clips[2].length == 30
+    ps = plan_clips(FakeLlm([json.dumps(raw)]), moments=moments, shots=shots, user_length=30, debug_dir=tmp_path)
+    assert not any(c.trend for c in ps.clips)
