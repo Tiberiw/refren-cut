@@ -67,18 +67,15 @@ def _call_allin1(wav: Path) -> dict:
 
 
 def analyse_song(wav: Path, debug_dir: Path) -> SongAnalysis:
-    """allin1 via Replicate, cached in out/<job>/analysis/song.json. Any failure → librosa fallback."""
+    """allin1 via Replicate, cached in out/<job>/analysis/song.json. Raises when allin1 fails: the pipeline
+    then uses analyse_song_fallback and says so in the job log (and never caches the fallback)."""
     cache = debug_dir.parent / "analysis" / "song.json"
     if cache.exists():
         return SongAnalysis.model_validate_json(cache.read_text(encoding="utf-8"))
-    try:
-        raw = _call_allin1(wav)
-        debug_dir.mkdir(parents=True, exist_ok=True)
-        (debug_dir / "allin1_raw.json").write_text(json.dumps(raw), encoding="utf-8")
-        song = parse_allin1(raw, _duration(wav))
-    except Exception as e:  # noqa: BLE001 — any allin1 problem falls back to librosa
-        log.warning("allin1 failed (%s), using librosa beats", e)
-        song = analyse_song_fallback(wav)
+    raw = _call_allin1(wav)
+    debug_dir.mkdir(parents=True, exist_ok=True)
+    (debug_dir / "allin1_raw.json").write_text(json.dumps(raw), encoding="utf-8")
+    song = parse_allin1(raw, _duration(wav))
     song = song.model_copy(update={"peaks": waveform_peaks(wav)})
     cache.parent.mkdir(parents=True, exist_ok=True)
     cache.write_text(song.model_dump_json(), encoding="utf-8")

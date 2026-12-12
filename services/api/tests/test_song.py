@@ -38,11 +38,19 @@ def test_parse_allin1_maps_fields(allin1_raw):
     assert "start" not in labels and "end" not in labels and labels.count("chorus") == 3
 
 
-def test_fallback_when_replicate_fails(monkeypatch, click_wav, tmp_path):
+def test_replicate_failure_raises_and_caches_nothing(monkeypatch, click_wav, tmp_path):
+    # The pipeline falls back to librosa itself and says so in the job log; a fallback must never be
+    # cached as if allin1 had answered.
     def boom(*a, **k):
         raise RuntimeError("replicate down")
     monkeypatch.setattr(song_mod.replicate, "run", boom)
-    s = analyse_song(click_wav, tmp_path / "debug")
+    with pytest.raises(RuntimeError, match="replicate down"):
+        analyse_song(click_wav, tmp_path / "debug")
+    assert not (tmp_path / "analysis" / "song.json").exists()
+
+
+def test_fallback_beats(click_wav):
+    s = analyse_song_fallback(click_wav)
     assert len(s.beats) > 20 and s.sections == []
     assert s.downbeats == s.beats[s.beat_positions.index(1)::4]
     assert abs(s.bpm - 120) < 5
