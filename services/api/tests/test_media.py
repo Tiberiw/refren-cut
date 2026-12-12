@@ -37,7 +37,8 @@ def test_proxy_has_short_gop_and_no_audio(video, tmp_path):
     assert [s["codec_type"] for s in streams] == ["video"]
     v = streams[0]
     assert v["codec_name"] == "h264"
-    assert max(v["width"], v["height"]) <= 1080
+    # short side 1080 (not long side): a 9:16 crop of a landscape shot stays sharp
+    assert (v["width"], v["height"]) == (1920, 1080)
     # keyframe at least every 0.5 s (15 frames at 30 fps)
     out = subprocess.run(
         ["ffprobe", "-v", "error", "-select_streams", "v", "-skip_frame", "nokey",
@@ -74,3 +75,17 @@ def test_motion_scan_static_video_is_low(tmp_path):
 def test_extract_frames(video, tmp_path):
     frames = extract_frames(video, [0.5, 3.0, 5.5], tmp_path / "frames")
     assert len(frames) == 3 and all(f.exists() and f.stat().st_size > 0 for f in frames)
+
+
+def _video(path: Path, size: str) -> Path:
+    subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-f", "lavfi", "-i", f"testsrc2=size={size}:rate=30:duration=1",
+                    "-c:v", "libx264", "-preset", "ultrafast", str(path)], check=True)
+    return path
+
+
+@pytest.mark.parametrize("size,expected", [("3840x2160", (1920, 1080)), ("1080x1920", (1080, 1920)),
+                                           ("2160x3840", (1080, 1920)), ("1280x720", (1280, 720))])
+def test_proxy_short_side_is_1080_and_never_upscaled(tmp_path, size, expected):
+    proxy = make_proxy(_video(tmp_path / "in.mp4", size), tmp_path / "p.mp4")
+    v = _streams(proxy)[0]
+    assert (v["width"], v["height"]) == expected

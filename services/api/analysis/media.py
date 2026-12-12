@@ -24,9 +24,13 @@ def probe_duration(path: Path) -> float:
 
 
 def make_proxy(src: Path, dst: Path) -> Path:
-    """Full-length editing proxy: 1080 px long side, H.264, keyframe every 0.5 s, no audio."""
+    """Full-length editing proxy: 1080 px on the SHORT side (never upscaled), H.264, keyframe every 0.5 s, no audio.
+
+    Short side, not long side: clips crop 9:16 out of landscape footage, so a 1080 px long side would leave
+    a ~340 px wide crop upscaled 3x.
+    """
     dst.parent.mkdir(parents=True, exist_ok=True)
-    scale = "scale='if(gt(iw,ih),min(1080,iw),-2)':'if(gt(iw,ih),-2,min(1080,ih))'"
+    scale = "scale='if(gt(iw,ih),-2,min(1080,iw))':'if(gt(iw,ih),min(1080,ih),-2)'"
     _run(_FF + ["-i", str(src), "-vf", f"{scale},fps=30", "-an",
                 "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-pix_fmt", "yuv420p",
                 "-g", "15", "-keyint_min", "15", "-sc_threshold", "0",
