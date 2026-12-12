@@ -127,3 +127,7 @@ export function runAction(jobId: string, clipId: string, name: string, value: un
     body: JSON.stringify({ value }),
   });
 }
+
+export async function getLibraryLyrics(name: string): Promise<string> {
+  return (await request<{ name: string; text: string }>(`/library/lyrics/${encodeURIComponent(name)}`)).text;
+}

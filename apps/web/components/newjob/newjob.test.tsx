@@ -8,6 +8,8 @@ vi.mock("@/lib/api", () => ({
     { family: "Poppins ExtraBold", file: "Poppins-ExtraBold.ttf", size: 88, moods: [] },
   ]),
   createJob: vi.fn(),
+  getLibrary: vi.fn(async () => ({ songs: ["si-scuze.wav"], lyrics: ["si-scuze.txt"], footage: ["a.mp4", "b.mp4"] })),
+  getLibraryLyrics: vi.fn(async () => "Și scuze că te-am sunat"),
   ApiError: class ApiError extends Error {
     status: number;
     constructor(status: number, message: string) {
@@ -121,5 +123,37 @@ describe("New job", () => {
     fireEvent.click(screen.getByRole("button", { name: "Remove clip.mp4" }));
     expect(screen.queryByText("clip.mp4")).toBeNull();
     expect(screen.getByText("b.mov")).toBeTruthy();
+  });
+});
+
+describe("Load demo", () => {
+  beforeEach(() => {
+    vi.mocked(api.createJob).mockReset();
+  });
+
+  it("fills song, matching lyrics and all footage from the library and enables Generate", async () => {
+    vi.mocked(api.createJob).mockResolvedValue({ job_id: "demo1" });
+    const onCreated = await setup();
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Load demo" })));
+    expect(await screen.findByText("si-scuze.wav")).toBeTruthy();
+    expect((screen.getByLabelText("Lyrics") as HTMLTextAreaElement).value).toBe("Și scuze că te-am sunat");
+    expect(api.getLibraryLyrics).toHaveBeenCalledWith("si-scuze.txt");
+    expect(screen.getByText("a.mp4")).toBeTruthy();
+    expect(screen.getByText("b.mp4")).toBeTruthy();
+    const generate = screen.getByRole("button", { name: /Generate/ });
+    expect(generate).toHaveProperty("disabled", false);
+    await act(async () => fireEvent.click(generate));
+    const form = vi.mocked(api.createJob).mock.calls[0][0];
+    expect(form.song).toBe("si-scuze.wav");
+    expect(form.footage).toEqual(["a.mp4", "b.mp4"]);
+    expect(onCreated).toHaveBeenCalledWith("demo1");
+  });
+
+  it("without a matching lyrics file leaves the box empty and says so", async () => {
+    vi.mocked(api.getLibrary).mockResolvedValueOnce({ songs: ["x.wav"], lyrics: [], footage: ["a.mp4"] });
+    await setup();
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Load demo" })));
+    expect(await screen.findByText(/No lyrics for x in library\/lyrics/)).toBeTruthy();
+    expect(screen.getByRole("button", { name: /Generate/ })).toHaveProperty("disabled", true);
   });
 });

@@ -154,6 +154,15 @@ def library() -> dict:
     return {"songs": names("songs"), "lyrics": names("lyrics"), "footage": names("footage")}
 
 
+@app.get("/library/lyrics/{name}")
+def library_lyrics(name: str) -> dict:
+    """Text of one lyrics file from library/lyrics (for "Load demo"), normalised like an upload."""
+    path = _safe_child(config.LIBRARY / "lyrics", name)
+    if not path.is_file():
+        raise HTTPException(404, f"No lyrics file named {name}")
+    return {"name": name, "text": lyrics_mod.normalise(path.read_text(encoding="utf-8-sig"))}
+
+
 @app.get("/fonts.json")
 def fonts_json() -> FileResponse:
     return FileResponse(config.FONTS / "fonts.json")

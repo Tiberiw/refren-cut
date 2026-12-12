@@ -163,6 +163,17 @@ def test_library_job_uses_library_files(client, library, paths):
     assert sorted(p.name for p in (d / "footage").iterdir()) == ["a.mp4", "b.mov"]
 
 
+def test_library_lyrics_text(client, library):
+    r = client.get("/library/lyrics/demo.txt")
+    assert r.status_code == 200
+    assert r.json() == {"name": "demo.txt", "text": "Ține-mă"}
+
+
+def test_library_lyrics_missing_and_escape(client, library):
+    assert client.get("/library/lyrics/nope.txt").status_code == 404
+    assert client.get("/library/lyrics/..%2F..%2Fsecret.txt").status_code in (400, 404)
+
+
 def test_library_rejects_path_escape(client, library):
     r = client.post("/jobs", data={"clip_length": "30", "library_song": "../secret.wav",
                                    "library_lyrics": "demo.txt", "library_footage": ["a.mp4"]})

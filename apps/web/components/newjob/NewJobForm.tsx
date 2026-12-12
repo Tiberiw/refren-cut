@@ -6,7 +6,8 @@ import { CtaButton } from "@/components/ds/CtaButton";
 import { DropZone } from "@/components/ds/DropZone";
 import { AppMark, Header } from "@/components/ds/Header";
 import { Slider } from "@/components/ds/Slider";
-import { ApiError, createJob, type FontEntry, getFonts } from "@/lib/api";
+import { ApiError, createJob, type FontEntry, getFonts, getLibrary, getLibraryLyrics } from "@/lib/api";
+import { Pill } from "@/components/ds/Pill";
 import { DEFAULT_CAPTION_STYLE } from "@/lib/captionPresets";
 import { useFontFaces } from "@/lib/useFontFaces";
 import { CaptionStylePanel } from "./CaptionStylePanel";
@@ -16,17 +17,19 @@ function objectUrl(f: File): string | undefined {
   return typeof URL !== "undefined" && URL.createObjectURL ? URL.createObjectURL(f) : undefined;
 }
 
-function FootageThumb({ file, onRemove }: { file: File; onRemove: () => void }) {
-  const url = useMemo(() => objectUrl(file), [file]);
+const nameOf = (f: File | string) => (typeof f === "string" ? f : f.name);
+
+function FootageThumb({ file, onRemove }: { file: File | string; onRemove: () => void }) {
+  const url = useMemo(() => (typeof file === "string" ? undefined : objectUrl(file)), [file]);
   return (
     <div className="group relative flex w-24 flex-col gap-1">
       <div className="aspect-video overflow-hidden rounded-lg border border-subtle bg-surface">
         {url && <video src={`${url}#t=1`} muted preload="metadata" className="h-full w-full object-cover" />}
       </div>
-      <span className="truncate text-[11px] text-muted">{file.name}</span>
+      <span className="truncate text-[11px] text-muted">{nameOf(file)}</span>
       <button
         type="button"
-        aria-label={`Remove ${file.name}`}
+        aria-label={`Remove ${nameOf(file)}`}
         onClick={onRemove}
         className="absolute right-1 top-1 hidden h-5 w-5 place-items-center rounded-full bg-void/80 text-xs text-primary group-hover:grid"
       >
@@ -47,13 +50,14 @@ function Field({ label, children }: { label: string; children: React.ReactNode }
 
 export function NewJobForm({ onCreated }: { onCreated: (jobId: string) => void }) {
   const [fonts, setFonts] = useState<FontEntry[]>([]);
-  const [song, setSong] = useState<File | null>(null);
+  const [song, setSong] = useState<File | string | null>(null); // string = a library/songs name
   const [lyrics, setLyrics] = useState("");
-  const [footage, setFootage] = useState<File[]>([]);
+  const [footage, setFootage] = useState<(File | string)[]>([]); // string = a library/footage name
   const [clipLength, setClipLength] = useState(30);
   const [style, setStyle] = useState<CaptionStyle>(DEFAULT_CAPTION_STYLE);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
 
   useEffect(() => {
     getFonts().then(setFonts).catch(() => setError("Can't reach the API. Is it running on port 8000?"));
@@ -61,6 +65,31 @@ export function NewJobForm({ onCreated }: { onCreated: (jobId: string) => void }
   useFontFaces(fonts);
 
   const ready = !!song && lyrics.trim().length > 0 && footage.length > 0 && !busy;
+
+  /** Fill the form from library/: first song, its matching .txt, all footage. */
+  async function loadDemo() {
+    setError(null);
+    setNotice(null);
+    try {
+      const lib = await getLibrary();
+      const first = lib.songs[0];
+      if (!first) {
+        setNotice("library/songs is empty.");
+        return;
+      }
+      const stem = first.replace(/\.[^.]+$/, "");
+      const txt = lib.lyrics.find((l) => l === `${stem}.txt`);
+      setSong(first);
+      setFootage(lib.footage);
+      if (txt) setLyrics(await getLibraryLyrics(txt));
+      else {
+        setLyrics("");
+        setNotice(`No lyrics for ${stem} in library/lyrics. Paste them below.`);
+      }
+    } catch {
+      setError("Can't read the library. Is the API running?");
+    }
+  }
 
   async function generate() {
     if (!song) return;
@@ -81,9 +110,12 @@ export function NewJobForm({ onCreated }: { onCreated: (jobId: string) => void }
         left={<AppMark />}
         center={<span className="text-muted">New job</span>}
         right={
+          <>
+          <Pill onClick={loadDemo}>Load demo</Pill>
           <CtaButton disabled={!ready} onClick={generate}>
             {busy ? "Starting…" : "Generate ▸"}
           </CtaButton>
+          </>
         }
       />
       <main className="mx-auto grid w-full max-w-6xl flex-1 gap-8 p-8 lg:grid-cols-[1fr_1fr]">
@@ -93,12 +125,13 @@ export function NewJobForm({ onCreated }: { onCreated: (jobId: string) => void }
               testId="drop-song"
               accept=".wav,.mp3"
               onFiles={([f]) => setSong(f)}
-              label={song ? song.name : "Drop a .wav or .mp3, or click to browse"}
+              label={song ? nameOf(song) : "Drop a .wav or .mp3, or click to browse"}
               hint={song ? "Click or drop to replace" : undefined}
             >
               <div className="flex flex-col gap-2">
-                <span className="text-sm text-primary">{song ? song.name : "Drop a .wav or .mp3, or click to browse"}</span>
-                {song && <MiniWaveform file={song} />}
+                <span className="text-sm text-primary">{song ? nameOf(song) : "Drop a .wav or .mp3, or click to browse"}</span>
+                {typeof song === "string" && <span className="text-xs text-muted">From library/songs</span>}
+                {song && typeof song !== "string" && <MiniWaveform file={song} />}
               </div>
             </DropZone>
           </Field>
@@ -132,7 +165,7 @@ export function NewJobForm({ onCreated }: { onCreated: (jobId: string) => void }
             {footage.length > 0 && (
               <div className="flex flex-wrap gap-3">
                 {footage.map((f, i) => (
-                  <FootageThumb key={`${f.name}-${i}`} file={f}
+                  <FootageThumb key={`${nameOf(f)}-${i}`} file={f}
                                 onRemove={() => setFootage((cur) => cur.filter((_, j) => j !== i))} />
                 ))}
               </div>
@@ -143,6 +176,7 @@ export function NewJobForm({ onCreated }: { onCreated: (jobId: string) => void }
                     format={(v) => `${v}s`} showValue />
             <span className="text-xs text-muted">3 clips at this length, plus one where the AI picks the length.</span>
           </Field>
+          {notice && <p role="status" className="rounded-lg border border-subtle bg-panel p-3 text-sm text-muted">{notice}</p>}
           {error && <p role="alert" className="rounded-lg border border-subtle bg-panel p-3 text-sm text-primary">{error}</p>}
         </div>
         <Field label="Caption style">
