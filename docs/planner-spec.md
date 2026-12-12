@@ -12,7 +12,7 @@ What each prompt must do. Write the prompts themselves at the event, in `service
 
 If this call fails or is slow, skip it. The motion scan alone still gives decent shots.
 
-## Planner (Gemini, Claude optional)
+## Planner (Gemini)
 
 **Input:**
 - Candidate starts: `47.21s | chorus | "Tonight we're dancing on the edge" | energy 0.8`
@@ -28,6 +28,12 @@ If this call fails or is slow, skip it. The motion scan alone still gives decent
 - Make clips differ in moment, length and style.
 - Write natural Romanian (not translated English); keep English lyric lines as they are.
 - Include one example answer in the prompt.
+
+## Effects (`prompts/effects.md`)
+
+**Input:** the clip's cut times, beat events with their type (kick, snare, vocal shout, drop, pre-chorus), the shots used, the style.
+**Output (JSON):** list of `{t, effect, duration, intensity}` using only effects from `editing-rules.md`.
+**Must:** follow the Effects table and the hard rules; one hit per beat; never exceed the limits (code clamps anyway).
 
 ## Judge (nice to have)
 

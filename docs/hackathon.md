@@ -28,7 +28,7 @@ Blocked for more than 30 minutes? Say it, and change the plan.
 | 10:30–13:00 | Each part works alone: analysis saves JSON, renderer renders a hand-written plan, UI shows a fake job |
 | 13:00 | **First end-to-end run, however ugly.** From now on `main` always works (walk-bys) |
 | 13:00–17:00 | Real planner prompt, Gemini footage analysis, captions polish, real API in UI |
-| 17:00–19:00 | Quality: editing rules, prompt tuning, crop, caption look. Judge loop only if all of this is solid |
+| 17:00–19:00 | Quality: editing rules, prompt tuning, crop, caption look. Then pick ONE: editor panel (preferred for the jury) or effects pass. Don't build both halfway. Judge loop only if all of this is solid |
 | 19:00–21:00 | Golden run on the demo song, backup screen recording, deck, rehearse twice |
 | 21:00 | Code freeze |
 

@@ -28,6 +28,7 @@ We never claim to predict views. The ranking is a scored, explained guess; the l
 - Artist style preset (font, colours, logo watermark)
 - "Make another version" button per clip
 - Show the plan behind a clip (moment, style, why)
+- Editor panel per clip (see `editor.md`, "Today's editor panel")
 
 **Out of scope**
 - Posting to TikTok, user accounts, payments
@@ -43,6 +44,7 @@ Three screens. Keep them simple and dark, with the video as the hero.
 - Lyrics box (paste text)
 - Footage upload or pick from library (already uploaded files)
 - Number of clips (default 6), clip length (15 / 30)
+- Caption font (from the pool) and colours, with live preview (see `caption-style.md`)
 - Generate button
 
 **2. Job running**
@@ -54,6 +56,7 @@ Three screens. Keep them simple and dark, with the video as the hero.
 - Grid of 9:16 players, ranked #1 first
 - Under each: score, one-line reason (Romanian), TikTok caption with copy button, download button
 - Optional drawer: the clip's plan (moment, style, why)
+- **Edit** button per clip, opens the editor panel
 
 ## Demo materials
 

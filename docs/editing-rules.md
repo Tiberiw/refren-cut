@@ -1,6 +1,6 @@
 # Editing rules
 
-What makes a music clip catchy, written as rules. The planner prompt includes these, and the renderer and validators enforce the hard ones in code. Update this file when we learn something from real footage or from the label.
+What makes a music clip catchy, written as rules. The prompts in `services/api/prompts/` are built from this file, and code enforces the hard limits. Update this file when we learn something from real footage or from the label.
 
 ## Hook first
 - The first second decides if people keep watching. Open on the hook line or the chorus downbeat, never on an intro or silence.
@@ -18,9 +18,36 @@ What makes a music clip catchy, written as rules. The planner prompt includes th
 - No footage moment repeats inside one clip.
 - Crop to 9:16 around the subject. If no subject is found, centre crop; blurred-background fill as last resort.
 
-## Hits on the beat
-- Punch-in zoom on every cut (start ~14% zoomed in, ease back over 0.3 s).
-- Short white flash (0.1 s) on chorus cuts only. More than that becomes tiring.
+## Effects
+
+This section is the source for the effects prompt (`services/api/prompts/effects.md`). The LLM decides **where** effects go, using the cut times and beat events code gives it. Code renders them as keyframes and clamps every value to the limits below. Change a rule here first, then in the prompt.
+
+**What the triggers mean in our data**
+- Kick drum = beats 1 and 3 of a bar (allin1 beat positions)
+- Snare / clap = beats 2 and 4
+- Vocal shout = a sharp loudness peak in the isolated vocals
+- Drop = first downbeat of a chorus, or a sharp jump in song loudness
+- Pre-chorus = the section right before a chorus (allin1 label, or the last 2–4 s before a chorus)
+
+**Effects and when to use them**
+
+| Effect | Trigger | Values | Duration |
+| --- | --- | --- | --- |
+| Vignette | Whole clip, subtle; stronger during the pre-chorus build | Edges darker, never obvious | — |
+| Shake (vertical or rotational, high-frequency, low-amplitude) | Strictly on kick drums or vocal shouts | Small movement, rotation within ±2° | 0.15–0.25 s |
+| Speed ramp | Long footage shots only | Up to 200%, never above | Per shot |
+| Directional blur | Rapid whip-pans, zoom-ins, speed-ramped segments | Blends harsh cuts into kinetic movement and masks frame-rate stutter | During the movement |
+| Warm halo | Around bright light sources (streetlamps, glare, rim light) | Soft and warm; deep shadows stay dark | Whole shot |
+| Pre-chorus build | The 2–4 s before the chorus | Gradual zoom-in 100% → 115% plus vignette | 2.0–4.0 s |
+| Snare / clap hits | Every 2nd and 4th beat, alternating between the two options | Scale punch-in to 110% **or** whip-pan blur | 0.2–0.4 s |
+| Colour grade | Whole clip, applied last | One look per job (contrast, white balance, film grain) | — |
+
+**Hard rules: do NOT**
+- **No full-clip stacking.** Never run heavy effects (RGB split, shake, strobe) across a whole 15 s clip. Keep them to 3–6 frame bursts (0.1–0.2 s at 30 fps) right on audio transients, so faces and lip-sync stay readable.
+- **No one-tap presets.** Every effect is keyframed: scale e.g. 100% → 112% easing back to 105%, rotation −2° → 0°. Keyframes look cleaner and avoid the generic template look viewers scroll past.
+- **Colour grade last.** Apply one consistent grade to every clip after cutting and effects, matching contrast, white balance and grain, so footage from different places looks like one visual identity.
+- **One hit per beat.** Never stack shake + punch-in + blur on the same beat.
+- **Don't speed-ramp shots where the artist sings to camera.** Lip-sync breaks.
 
 ## Captions
 - Word-by-word karaoke highlight, 2–4 words per line, timed to the vocals.

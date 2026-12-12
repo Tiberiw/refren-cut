@@ -36,14 +36,17 @@ flowchart TD
    - ffmpeg motion scan gives footage energy over time.
    - If allin1 finds no chorus, use the most repeated block of lyric lines.
 3. **Planner (LLM).** Gets the candidate start times (chorus downbeats) with the lyric line at each, plus the shot list summary and the editing rules. Returns one small plan per clip (see below). Bad JSON → retry once → default plan.
-4. **Render (code).** For each plan:
+4. **Build project + render (code).** For each plan:
    - Snap the start to the chosen downbeat.
    - Build cut times from the style (calm = 2 bars, normal = 1 bar in chorus, hype = half bars in chorus).
    - Fill each cut with the best unused shot that matches the preferred tags. Strongest shot first.
-   - Crop 9:16 around `subject_x`, punch-in zoom on cuts, flash on chorus cuts.
-   - Add karaoke captions from the word timings, then the song audio. Render with ffmpeg.
+   - Crop 9:16 around `subject_x`.
+   - Effects pass (LLM, `prompts/effects.md`): gets the cut times and beat events (kicks, snares, vocal shouts, drop, pre-chorus) and returns effect events. Code clamps every value to the limits in `editing-rules.md`. Until this exists, use a fixed punch-in on every cut.
+   - Add karaoke captions from the word timings, in the job's caption style (`caption-style.md`), then the song audio.
+   - Save everything as `out/<job_id>/<clip_id>/project.json` (copy as `project.v0.json`), apply the colour grade last, and render only from that file with ffmpeg. 
 5. **Results.** Clips in the planner's order, with reason and TikTok caption.
 6. **Judge (nice to have, after 17:00).** LLM scores each rendered clip. Below the threshold, re-plan once. Only then wrap the pipeline in LangGraph.
+7. **Editor.** The author opens a clip, changes `project.json` through editor actions, and re-renders (540p preview, 1080p on export). See `editor.md`.
 
 ## What the planner returns
 
