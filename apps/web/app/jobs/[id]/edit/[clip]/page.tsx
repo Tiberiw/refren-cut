@@ -4,6 +4,7 @@ import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useState } from "react";
 import { EditorHeader } from "@/components/editor/EditorHeader";
 import { Inspector } from "@/components/editor/Inspector";
+import { PlayerPreview } from "@/components/editor/PlayerPreview";
 import { Stage } from "@/components/editor/Stage";
 import { Timeline } from "@/components/editor/Timeline";
 import { ToolRail } from "@/components/editor/ToolRail";
@@ -111,7 +112,7 @@ function EditorPage() {
       {error && <p role="alert" className="border-b border-subtle bg-panel px-4 py-2 text-xs text-primary">{error}</p>}
       <div className="flex min-h-0 flex-1">
         <ToolRail drawer={<Drawer job={job} />} />
-        {project ? <Stage /> : <div className="grid flex-1 place-items-center bg-void text-sm text-muted">Loading…</div>}
+        {project ? (fake ? <Stage /> : <Stage Preview={PlayerPreview} previewDrivesTime />) : <div className="grid flex-1 place-items-center bg-void text-sm text-muted">Loading…</div>}
         <Inspector>{project && <SelectionInspector />}</Inspector>
       </div>
       <Timeline song={job?.song ?? null} />

@@ -38,7 +38,8 @@ function StandIn({ project, t }: PreviewProps) {
 }
 
 /** Centre zone: 9:16 frame on void, transport and timecode underneath, optional TikTok safe-zone overlay. */
-export function Stage({ Preview = StandIn }: { Preview?: ComponentType<PreviewProps> }) {
+export function Stage({ Preview = StandIn, previewDrivesTime = false }:
+  { Preview?: ComponentType<PreviewProps>; previewDrivesTime?: boolean }) {
   const project = useEditor((s) => s.project);
   const safeZone = useEditor((s) => s.safeZone);
   const setSafeZone = useEditor((s) => s.setSafeZone);
@@ -47,7 +48,7 @@ export function Stage({ Preview = StandIn }: { Preview?: ComponentType<PreviewPr
   const length = project?.length ?? 0;
 
   useEffect(() => {
-    if (!playing) {
+    if (!playing || previewDrivesTime) {
       last.current = null;
       return;
     }
@@ -66,7 +67,7 @@ export function Stage({ Preview = StandIn }: { Preview?: ComponentType<PreviewPr
     };
     raf = requestAnimationFrame(step);
     return () => cancelAnimationFrame(raf);
-  }, [playing, length, seek, setPlaying]);
+  }, [playing, length, seek, setPlaying, previewDrivesTime]);
 
   if (!project) return <div className="flex-1 bg-void" />;
   return (
