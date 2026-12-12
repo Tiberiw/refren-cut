@@ -11,17 +11,39 @@ Build a vertical, TikTok/Reels/Shorts-ready music visualizer that is visually en
 
 The visualizer must feel like a finished music-video eyecandy visual, not a plain lyrics overlay. It should combine live lyric motion, impactful typography, beat-synchronized effects, raindrop motion, and meaningful transparent image assets.
 
+## Strict generated-visualizer frame
+
+For the generated lyric-visualizer experience, every generated image and visualizer scene is **strictly 16:9 landscape**.
+
+- Target frame: `1920×1080`
+- Aspect ratio: exactly `16:9`
+- Do not generate `3840×2160`, `9:16`, `1:1`, vertical, or square artwork
+- Do not letterbox or compose an existing vertical/portrait asset as a 16:9 scene
+- Do not present portrait or square dimensions as generated-image alternatives
+- Adapt only the internal 16:9 layout to the available runtime size
+
+For generated assets, export or scale proportionally to 16:9. The final composition may be displayed in a responsive preview, but the underlying visual asset and scene geometry must remain 16:9.
+
+### 16:9 spatial division
+
+- **Left / left-center lyric zone:** approximately `8%-58%` of the frame width
+- **Right symbolic-object zone:** approximately `62%-95%` of the frame width
+- Vertically center the right-side object
+- Keep clean negative space between the object and lyric column
+- Do not overlap text with the symbolic object
+- Use soft dark, blurred, or textured backing behind the left typography when needed
+
+The 16:9 scene uses these zones for every generated visualizer preset:
+
+- Left: title and main lyrics
+- Right: exactly one lyric-driven symbolic object or rotating prop
+- Both: restrained, dark, cohesive visual treatment with lyrics as the focal point
+
 ## Output
 
 Create six selectable lyric-visualizer styles. Styles A-E follow the specifications below exactly. Style F is a required sixth template slot, but no visual specification was provided for it: do not invent a style or substitute an earlier style silently. Mark it as **Style F — reference image not yet provided** until the user supplies one.
 
-Each style must support:
-
-- Square `1:1`
-- Portrait `9:16`
-- Landscape `16:9`
-
-Preserve the key visual treatment of the selected style while adapting its layout to the active aspect ratio. Do not change it by substituting a different composition.
+Each style must use the strict 16:9 generated-visualizer frame described below. Do not add square or portrait output modes for generated images. Preserve the key visual treatment of the selected style while adapting it to the 16:9 scene.
 
 ## Style specifications
 
@@ -30,6 +52,8 @@ Implement a separate, recognizable preset for every style.
 ### Style A — Rain-Glass Neon & Ripple Reflection
 
 - Make a dark black base composition.
+- Keep lyrics in the strict 16:9 left zone at approximately `8%-58%` width.
+- Keep the symbolic visual or its rain-glass reflection region in the right zone at approximately `62%-95%` width.
 - Add water droplets and condensation across the foreground.
 - Add a lower horizontal reflection band occupying approximately `70%-100%` of the frame height.
 - Mix heavy all-caps display, stencil, and distressed white text with a handwritten or brush-style script in electric cyan/blue `#38B6FF`.
@@ -37,27 +61,30 @@ Implement a separate, recognizable preset for every style.
 - Add soft neon glow to script and highlighted words.
 - Create a wavy or rippled vertical mirror reflection of the lyric composition at the bottom.
 - Keep the typography readable over droplets and reflections.
-- Suitable output: square `1:1`.
+- Scene format: strict 16:9 widescreen.
 
 ### Style B — Vintage Film Reel & Starfield
 
 - Use a dark ground with subtle floating dust and star particles.
-- Put the lyric typography in a left or center-left zone occupying approximately `5%-62%` of the frame width.
+- Put the lyric typography in the strict 16:9 left or left-center zone occupying approximately `8%-58%` of the frame width.
 - Use classic editorial serif text in off-white `#F2F2F2`.
 - Show short 1-4 word phrases in sequential cuts or fades.
-- Put a distressed monochrome or sepia film reel and torn celluloid strip in the right zone, approximately `62%-98%` of the frame width.
+- Put a distressed monochrome or sepia film reel and torn celluloid strip in the right zone, approximately `62%-95%` of the frame width.
 - Keep the film texture understated rather than obscuring the text or making the frame muddy.
-- Suitable output: landscape `16:9`.
+- Scene format: strict 16:9 widescreen.
 
 ### Style C — Monochrome Subway Portrait & Motion Blur
 
-- Use a full-bleed, high-contrast black-and-white photo or video of a person with long hair inside a graffiti-marked subway car.
-- Center bold, all-caps, condensed sans-serif white text across the middle/lower-middle of the frame, approximately `45%-75%` of the frame height.
+- Use a high-contrast black-and-white photo or video of a person with long hair inside a graffiti-marked subway car as the right-side visual.
+- Crop and mask this subject inside the right zone, approximately `62%-95%` width, rather than making the full 16:9 frame a portrait.
+- Keep main lyrics in the left zone at approximately `8%-58%` width.
+- Use bold, all-caps, condensed sans-serif white text in the left lyric column, with no text crossing into the right-zone subway image.
+- Keep the lyric column readable across approximately `45%-75%` of the frame height.
 - Switch lyric phrases rapidly on vocal beats.
 - Apply strong directional or radial motion-blur streaks.
 - Add controlled monochrome film grain.
 - Do not allow motion blur or grain to reduce lyric readability.
-- Suitable output: portrait `9:16`.
+- Scene format: strict 16:9 widescreen; compose the subway portrait or video crop as a right-side vertical object or masked right-zone scene rather than changing the overall frame to 9:16.
 
 ### Style D — Jewel-Case CD & Editorial Serif
 
@@ -70,18 +97,20 @@ Implement a separate, recognizable preset for every style.
 - Begin with an initial crimson/red wash or tint, then settle into crisp white contrast.
 - Show short lyric lines sequentially on the left.
 - Render the jewel case as a clear object with visible reflections and realistic edges.
-- Suitable output: landscape `16:9`.
+- Scene format: strict 16:9 widescreen.
 
 ### Style E — Multi-Color Neon Kinetic Typography
 
 - Use a near-black textured background in `#070709`.
 - Add faint floating specks.
+- Keep kinetic lyrics in the strict 16:9 left zone at approximately `8%-58%` width.
+- Keep the unified symbolic visual or a restrained neon-object reflection in the right zone at approximately `62%-95%` width.
 - Combine bold rounded typography with short, punchy kinetic text movements.
-- Use a mix of vivid neon colors, including white, magenta, cyan, hot/pink, lime green, yellow, and orange where appropriate.
+- Use a mix of vivid neon colors, including white, magenta, cyan, hot pink, lime green, yellow, and orange where appropriate.
 - Match color changes to lyric impact or beat accents.
 - Add colored glow halos around selected words or lines.
 - Keep the movement bold and energetic without causing unreadable overlap.
-- Suitable output: square `1:1`.
+- Scene format: strict 16:9 widescreen.
 
 ### Style F — Reference Pending
 
@@ -89,6 +118,57 @@ Implement a separate, recognizable preset for every style.
 - Show this style in the selector only after the implementation has a clear reference or written specification.
 - Before it is specified, use an explicit disabled "Reference pending" state.
 - Do not silently alias Style F to Style A, B, C, D, or E.
+- Even if Style F is later specified, the implementation must keep it in the strict 16:9 generated-image frame.
+
+## Typography and lyrical reveal rules
+
+Use this as the default typography system for generated 16:9 lyric visualizers.
+
+### Typeface character
+
+- Use a classic, high-contrast editorial serif.
+- Character should include tall, slender vertical strokes, delicate serifs, and fine contrast.
+- Use off-white or pale-silver text with a soft diffused glow against dark areas.
+- Avoid novelty fonts for the main lyric column unless the selected visual style explicitly calls for a secondary emphasis font.
+
+### Hierarchy and casing
+
+- **Title block:** when present, stack a tall, condensed uppercase serif title above a smaller lowercase serif subtitle or artist credit.
+- Give the subtitle lighter weight and wider letter spacing.
+- **Main lyrics:** use lowercase editorial serif and left-align them in the narrow left column.
+- Preserve supplied diacritics and hyphenation, including Romanian forms such as `Făt-Frumos`.
+- **Ad-libs:** render parenthetical lines such as `(cupidon, cupidon)` as smaller, lower-contrast lowercase serif text.
+- Place ad-libs lower near the bottom-center during intro or accent beats.
+- Move main left-column buildup in only after the intro/ad-lib section has completed.
+
+### Line wrapping and spacing
+
+- Build phrases from short stacked lines, typically 2-4 lines per phrase.
+- Separate words and lines clearly.
+- Keep wrapped lines compact and readable inside the `8%-58%` text zone.
+- Do not break words solely to fit unless syllable reveal behavior requires a visible fragment.
+
+### Progressive syllable and word reveal
+
+- Never use an instant full-line pop-in for the main lyric.
+- Reveal text piece by piece in sync with the vocal cadence.
+- Alternate between:
+  - Short whole words
+  - Initial letters
+  - Partial syllables
+  - Opening fragments that complete in place
+- Words may enter segmented. For example, an opening letter or syllable can appear first and fill out into the full word.
+- Short clauses may accumulate step by step.
+- Earlier revealed words and lines remain anchored while later words or wrapped lines append below or beside them.
+- Do not continuously reflow anchored text unless a completed block is being cleared.
+
+### Phrase clearing
+
+- When a 2-4 line phrase completes, retain it briefly for a readable hold.
+- Clear the completed block with a fast horizontal motion-blur or wipe transition.
+- Prefer a sweep across the text zone rather than a vertical fall, bounce, or random exit.
+- May carry a short lead-in fragment into the next phrase.
+- Start the following phrase only after the previous block has cleared sufficiently.
 
 ## Inputs
 
@@ -146,7 +226,7 @@ Support exactly these two placements:
 - `Beside`: place the object in the right zone, approximately `60%-92%` of the frame width, vertically centered, while keeping clean negative space on the left for text.
 - `Behind`: place the object near the frame center at lowered contrast and opacity so the lyrics remain fully legible.
 
-Adapt the zones for `1:1`, `16:9`, and `9:16` without moving the object into the caption-safe area. The placement instruction controls composition, not the lyric text's safe area.
+Adapt these zones only inside the strict 16:9 frame. Do not use the placement setting to switch the scene to square or portrait.
 
 ### Motion
 
@@ -168,14 +248,14 @@ Adapt the zones for `1:1`, `16:9`, and `9:16` without moving the object into the
 Lyrics:
 [Paste lyrics here]
 
-Aspect Ratio: [1:1 / 16:9 / 9:16]
+Aspect Ratio: 16:9
 Placement: [Beside / Behind]
 ```
 
 These placeholders are runtime configuration fields, not to be inferred when omitted. Use this fallback behavior:
 
-- Missing aspect ratio: use the active composition aspect ratio.
-- Missing placement: use `Behind` for portrait and `Beside` for landscape/square unless the selected style already defines a conflicting layout.
+- Missing aspect ratio: default to `16:9`; never use square or portrait.
+- Missing placement: use `Beside` for the strict 16:9 scene unless the selected style already defines a conflicting layout.
 - Missing lyrics: do not invent a symbol. Mark the element as disabled until lyrics are available.
 
 ## Primary mode: Visualizer
@@ -271,7 +351,8 @@ When uploaded clips have 50 seconds or more of combined usable duration:
 
 ## Output requirements
 
-- 1080×1920 portrait composition
+- Generated lyric-visualizer images and scenes: exactly `1920×1080`, 16:9
+- Existing Refrencut MP4 outputs remain 1080×1920 portrait unless the visualizer is explicitly operating in generated-16:9 mode
 - 30 fps
 - Same composition used for both preview and final MP4 render
 - The final MP4 must match the editor preview
@@ -307,12 +388,19 @@ The task is complete when:
 - [ ] A lyric-derived symbolic object is chosen only after theme and narrative analysis
 - [ ] The chosen object and one-sentence lyric mapping are stored in debug/generation metadata
 - [ ] The symbolic element uses subdued lighting and saturation on a dark background
+- [ ] Every generated visualizer image and scene is exactly 16:9; no portrait or square generated frame is offered
+- [ ] Generated lyrics occupy approximately `8%-58%` of the 16:9 width
+- [ ] The single symbolic object occupies approximately `62%-95%` of the 16:9 width
+- [ ] Main lyrics use left-aligned lowercase editorial serif and reveal progressively by word, syllable, or fragment
+- [ ] Completed 2-4 line phrase blocks clear with a fast horizontal motion-blur/wipe
+- [ ] Ad-libs appear as small lower-contrast parenthetical serif text near the intro/bottom-center area
 - [ ] `Beside` placement keeps the object at approximately `60%-92%` width and left text space clear
 - [ ] `Behind` placement keeps the object centered and low-contrast enough for readable lyrics
 - [ ] Ambient object motion is slow and does not distract or compete with the lyrics
 - [ ] Less than 50 seconds of footage produces a slowed collage using the available clips
 - [ ] At least 50 seconds of footage uses normal beat-cutting behavior
-- [ ] Preview and export have matching 1080×1920, 30 fps output
+- [ ] Existing Refrencut clip preview/export remain consistent at 1080×1920, 30 fps
+- [ ] Generated 16:9 visualizer preview/export remain consistent at 1920×1080, 30 fps
 - [ ] Romanian lyrics preserve `ș` and `ț` correctly
 
 ## Verification
@@ -328,7 +416,7 @@ Before finishing:
 7. Test with and without word timing data
 8. Compare the editor preview against the rendered MP4
 9. Test symbolic-element generation or selection with emotional, narrative, and abstract lyrics
-10. Test the symbol in both `Beside` and `Behind` placements across `1:1`, `16:9`, and `9:16`
+10. Test the symbol in both `Beside` and `Behind` placements in the strict 16:9 frame
 11. Test with missing lyrics and verify that no invented object is shown
 12. Test that a muted symbolic element remains readable behind and beside high-contrast lyrics
 
@@ -340,5 +428,48 @@ Before finishing:
 - Select the symbolic object from the lyric themes; do not choose it from a generic preset or from the selected visual style alone
 - Keep the object subdued and secondary to the text
 - Do not generate extra props or background clutter for a symbolic object
+- Never generate or offer portrait or square imagery for generated visualizer mode
+- Keep all generated lyric-visualizer scenes at `1920×1080` equivalent 16:9 geometry
 - Do not reinterpret or translate the supplied lyrics
 - Keep the implementation modular so that lyric layout, beat effects, raindrops, and asset placement can be adjusted independently
+
+## Ready-to-paste prompt for asset generation
+
+When generating a symbolic image or when asking another model to produce a visual reference, use this prompt format:
+
+```text
+Create a 16:9 widescreen lyric visualizer specification and visual asset prompt following these exact rules:
+
+1. ASPECT RATIO AND 16:9 LAYOUT
+- Output MUST use a 16:9 landscape aspect ratio, equivalent to 1920x1080.
+- Never use 3840x2160, 9:16, 1:1, portrait, or square framing.
+- Place lyric typography on the left/left-center, approximately 8%-58% of the frame width.
+- Place exactly ONE symbolic visual object on the right, approximately 62%-95% of the frame width, vertically centered.
+- Keep clean negative space and zero overlap between the text and object.
+
+2. TYPOGRAPHY AND SYLLABLE ANIMATION
+- Use a classic high-contrast editorial serif in off-white or pale silver with a soft diffused glow.
+- Use stacked lowercase main lyrics in 2-4 short left-aligned lines.
+- Preserve all supplied capitalization decisions, diacritics, hyphenation, and original wording.
+- Reveal lyrics progressively in sync with vocals through whole words, initial letters, and short syllable fragments.
+- Keep previously revealed text anchored while the block builds.
+- Clear a completed phrase with a fast horizontal motion-blur or wipe before starting the next phrase.
+- Place parenthetical ad-libs in smaller, lower-contrast lowercase serif near the intro/bottom-center.
+
+3. LYRIC-DRIVEN SINGLE OBJECT
+- Read the complete lyrics to identify the central emotional conflict, narrative, bargain, memory, or metaphor.
+- Choose exactly ONE unified object or one seamless hybrid object that represents this meaning.
+- Before generating the object, provide a one-sentence mapping between the object and the lyric theme.
+- Do not choose a generic decorative prop unless it is genuinely supported by the lyrics.
+
+4. SUBDUED LOOK
+- Use restrained cohesive saturation, soft ambient lighting, and a dark moody background.
+- Avoid harsh neon edges, bright glossy surfaces, cluttered props, and competing detail.
+- Keep the object subordinate to the lyric typography.
+
+Lyrics:
+[Paste exact lyrics here]
+
+Aspect Ratio: 16:9
+Placement: [Beside / Behind]
+```
