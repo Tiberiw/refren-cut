@@ -10,12 +10,13 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, ValidationError
 
+import benchmark
 import config
 import edits
 import jobs
 import lyrics as lyrics_mod
 import pipeline
-from models import CaptionStyle, JobView, Project
+from models import BenchmarkView, CaptionStyle, JobView, Project
 
 SONG_TYPES = {".wav", ".mp3"}
 FOOTAGE_TYPES = {".mp4", ".mov"}
@@ -218,6 +219,43 @@ def download_clip(job_id: str, clip_id: str) -> FileResponse:
     if not p.is_file():
         raise _bad("Clip not found", 404)
     return FileResponse(p, media_type="video/mp4", filename=f"refrencut-{job_id}-{clip_id}.mp4")
+
+
+# ---------- TikTok benchmark ----------
+
+benchmark_services = None  # None = the real Apify + Gemini scan; tests swap in fakes
+
+
+class BenchmarkBody(BaseModel):
+    query: str
+    country: str = benchmark.DEFAULT_COUNTRY
+    force: bool = False
+
+
+@app.post("/benchmark", response_model=BenchmarkView)
+def start_benchmark(body: BenchmarkBody) -> BenchmarkView:
+    try:
+        return benchmark.start(body.query, body.country, body.force, services=benchmark_services)
+    except ValueError as e:
+        raise _bad(str(e), 422) from None
+
+
+@app.get("/benchmark/{scan_id}", response_model=BenchmarkView)
+def get_benchmark(scan_id: str) -> BenchmarkView:
+    view = benchmark.get(scan_id)
+    if not view:
+        raise _bad("Benchmark not found", 404)
+    return view
+
+
+@app.get("/benchmark/{scan_id}/files/{path:path}")
+def benchmark_file(scan_id: str, path: str) -> FileResponse:
+    if not benchmark.get(scan_id):
+        raise _bad("Benchmark not found", 404)
+    p = _safe_child(benchmark.folder(scan_id), path)
+    if not p.is_file():
+        raise _bad("File not found", 404)
+    return FileResponse(p)
 
 
 @app.get("/demo")

@@ -1,17 +1,24 @@
 """TikTok benchmark: Gemini watches the top TikToks of a genre (fetched by tiktok.py) and code distils what the
 winners do differently into a short trend brief for the planner, the judge and the UI."""
 
+import hashlib
+import json
+import re
 import statistics
+import threading
+import time
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
+from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Callable
 
 from pydantic import BaseModel
 
+import config
 from llm import Llm, LlmError, load_prompt
-from models import TikTokVideo, TopVideo, TrendBrief, TrendRule, VideoEdit
+from models import BenchmarkView, TikTokVideo, TopVideo, TrendBrief, TrendRule, VideoEdit
 
 BATCH = 10
 MIN_VIEWS = 1000
@@ -148,3 +155,131 @@ def brief_text(b: TrendBrief | None) -> str:
     if b.hashtags:
         lines.append("Hashtags the winners use: " + " ".join(b.hashtags))
     return "\n".join(lines)
+
+
+# ---------- scans (background, cached per query for 24 h) ----------
+
+N_VIDEOS = 50
+FRESH_S = 24 * 3600
+DEFAULT_QUERY = "#muzicaromaneasca #popromanesc #muzicanoua"
+DEFAULT_COUNTRY = "RO"
+_ID = re.compile(r"^[0-9a-f]{16}$")
+
+
+@dataclass
+class ScanServices:
+    fetch: Callable[[str, int, str], list[TikTokVideo]]     # (query, n, country)
+    download: Callable[[TikTokVideo, Path], TikTokVideo]
+    llm: Llm
+
+
+def real_scan_services() -> ScanServices:
+    import tiktok
+    from llm import GeminiLlm
+
+    return ScanServices(fetch=lambda q, n, c: tiktok.fetch(q, n, country=c),
+                        download=lambda v, folder: tiktok.download(v, folder), llm=GeminiLlm())
+
+
+_scans: dict[str, BenchmarkView] = {}
+_done: dict[str, threading.Event] = {}
+_lock = threading.Lock()
+
+
+def reset() -> None:
+    with _lock:
+        _scans.clear()
+        _done.clear()
+
+
+def _norm(query: str) -> str:
+    return " ".join(query.split())
+
+
+def key(query: str, country: str = DEFAULT_COUNTRY) -> str:
+    return hashlib.sha1(f"{_norm(query).lower()}|{country.upper()}".encode("utf-8")).hexdigest()[:16]
+
+
+def folder(scan_id: str) -> Path:
+    return config.OUT / "cache" / "benchmark" / scan_id
+
+
+def _from_disk(scan_id: str) -> tuple[BenchmarkView, float] | None:
+    f = folder(scan_id) / "brief.json"
+    if not _ID.match(scan_id) or not f.is_file():
+        return None
+    brief = TrendBrief.model_validate_json(f.read_text(encoding="utf-8"))
+    view = BenchmarkView(id=scan_id, status="done", message=f"Benchmarked against {brief.n_videos} TikToks",
+                         query=brief.query, country=brief.country, brief=brief)
+    return view, f.stat().st_mtime
+
+
+def start(query: str, country: str = DEFAULT_COUNTRY, force: bool = False,
+          services: Callable[[], ScanServices] | None = None) -> BenchmarkView:
+    """Starts a scan in a background thread, or returns the running one / a fresh cached brief."""
+    q, country = _norm(query), (country or DEFAULT_COUNTRY).upper()
+    if not q:
+        raise ValueError("Add at least one #hashtag, @artist, sound link or search word")
+    scan_id = key(q, country)
+    with _lock:
+        cur = _scans.get(scan_id)
+        if cur and cur.status in ("scanning", "watching"):
+            return cur
+        if not force:
+            disk = _from_disk(scan_id)
+            if disk and time.time() - disk[1] < FRESH_S:
+                _scans[scan_id] = disk[0]
+                return disk[0]
+        view = BenchmarkView(id=scan_id, status="scanning", message="Fetching the top TikToks", query=q,
+                             country=country)
+        _scans[scan_id] = view
+        _done[scan_id] = threading.Event()
+    threading.Thread(target=_scan, args=(scan_id, services or real_scan_services), daemon=True).start()
+    return view
+
+
+def _set(scan_id: str, **update) -> None:
+    with _lock:
+        _scans[scan_id] = _scans[scan_id].model_copy(update=update)
+
+
+def _scan(scan_id: str, make_services: Callable[[], ScanServices]) -> None:
+    view, d = _scans[scan_id], folder(scan_id)
+    try:
+        s = make_services()
+        videos = s.fetch(view.query, N_VIDEOS, view.country)
+        if not videos:
+            raise RuntimeError("TikTok returned no videos for this query")
+        _set(scan_id, status="watching", message=f"Watching {len(videos)} TikToks")
+        with ThreadPoolExecutor(max_workers=8) as tp:
+            videos = list(tp.map(lambda v: s.download(v, d / "videos"), videos))
+        edits = watch(s.llm, videos, d / "videos", d / "debug")
+        brief = distil(view.query, view.country, videos, edits,
+                       lambda v: f"{config.API_BASE}/benchmark/{scan_id}/files/videos/{v.cover}")
+        d.mkdir(parents=True, exist_ok=True)
+        (d / "videos.json").write_text(json.dumps(
+            [{**v.model_dump(mode="json"), "edit": edits[v.id].model_dump() if v.id in edits else None}
+             for v in videos], ensure_ascii=False, indent=1), encoding="utf-8")
+        (d / "brief.json").write_text(brief.model_dump_json(indent=1), encoding="utf-8")
+        _set(scan_id, status="done", message=f"Benchmarked against {brief.n_videos} TikToks", brief=brief)
+    except Exception as e:  # noqa: BLE001 — a scan never raises; its view says what went wrong
+        _set(scan_id, status="failed", message=str(e) or e.__class__.__name__)
+    finally:
+        _done[scan_id].set()
+
+
+def get(scan_id: str) -> BenchmarkView | None:
+    with _lock:
+        if scan_id in _scans:
+            return _scans[scan_id]
+    disk = _from_disk(scan_id)
+    return disk[0] if disk else None
+
+
+def wait(scan_id: str, timeout: float) -> TrendBrief | None:
+    """The brief once the scan is done, or None if it failed or is still running after `timeout` seconds."""
+    ev = _done.get(scan_id)
+    if ev:
+        ev.wait(timeout)
+    v = get(scan_id)
+    return v.brief if v and v.status == "done" else None

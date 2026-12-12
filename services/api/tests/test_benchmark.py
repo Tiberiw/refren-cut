@@ -120,3 +120,110 @@ def test_brief_text_lists_rules_and_hashtags():
 
 def test_brief_text_without_a_benchmark():
     assert benchmark.brief_text(None) == "No TikTok benchmark for this job."
+
+
+# ---------- scans + cache ----------
+
+import threading
+import time
+
+import pytest
+
+import config
+
+
+@pytest.fixture
+def out(tmp_path, monkeypatch):
+    monkeypatch.setattr(config, "OUT", tmp_path / "out")
+    benchmark.reset()
+    yield tmp_path / "out"
+    benchmark.reset()
+
+
+class FakeScan:
+    def __init__(self, n=12, fail=None, gate: threading.Event | None = None):
+        self.n, self.fail, self.gate, self.fetches = n, fail, gate, 0
+
+    def __call__(self):
+        return benchmark.ScanServices(fetch=self.fetch, download=self.download,
+                                      llm=FakeLlm([watch_answer(10), watch_answer(2)] * 3))
+
+    def fetch(self, query, n, country):
+        self.fetches += 1
+        if self.gate:
+            self.gate.wait(5)
+        if self.fail:
+            raise self.fail
+        vids, _ = _scan(self.n)
+        return [v.model_copy(update={"mp4": None, "cover": None, "video_src": "u", "cover_src": "c"}) for v in vids]
+
+    def download(self, v, folder):
+        folder.mkdir(parents=True, exist_ok=True)
+        (folder / f"{v.id}.mp4").write_bytes(b"mp4")
+        return v.model_copy(update={"mp4": f"{v.id}.mp4", "cover": f"{v.id}.jpg"})
+
+
+def finish(view, timeout=5):
+    benchmark.wait(view.id, timeout)
+    return benchmark.get(view.id)
+
+
+def test_scan_runs_in_the_background_and_ends_with_a_brief(out):
+    view = benchmark.start("#muzicaromaneasca  #popromanesc", "RO", services=FakeScan())
+    assert view.status == "scanning" and view.query == "#muzicaromaneasca #popromanesc"
+    done = finish(view)
+    assert done.status == "done" and done.brief.n_videos == 12 and done.brief.n_watched == 12
+    assert done.message == "Benchmarked against 12 TikToks"
+    assert (out / "cache" / "benchmark" / view.id / "brief.json").is_file()
+    assert done.brief.top[0].cover_url.endswith(f"/benchmark/{view.id}/files/videos/v0.jpg")
+
+
+def test_fresh_cache_is_reused_and_force_scans_again(out):
+    scan = FakeScan()
+    first = finish(benchmark.start("#a", services=scan))
+    benchmark.reset()                                  # e.g. an API restart: the brief is read from disk
+    again = benchmark.start("#a", services=scan)
+    assert again.status == "done" and again.id == first.id and scan.fetches == 1
+    finish(benchmark.start("#a", force=True, services=scan))
+    assert scan.fetches == 2
+
+
+def test_the_same_query_while_scanning_returns_the_running_scan(out):
+    gate = threading.Event()
+    scan = FakeScan(gate=gate)
+    a = benchmark.start("#a", services=scan)
+    b = benchmark.start("#a", services=scan)
+    gate.set()
+    finish(a)
+    assert a.id == b.id and scan.fetches == 1
+
+
+def test_a_failed_fetch_ends_failed_with_the_message(out):
+    view = benchmark.start("#a", services=FakeScan(fail=RuntimeError("APIFY_TOKEN is missing in .env")))
+    got = finish(view)
+    assert got.status == "failed" and got.message == "APIFY_TOKEN is missing in .env" and got.brief is None
+
+
+def test_no_videos_ends_failed(out):
+    got = finish(benchmark.start("#a", services=FakeScan(n=0)))
+    assert got.status == "failed" and "no videos" in got.message
+
+
+def test_wait_returns_none_on_timeout(out):
+    gate = threading.Event()
+    view = benchmark.start("#a", services=FakeScan(gate=gate))
+    t0 = time.monotonic()
+    assert benchmark.wait(view.id, 0.2) is None
+    assert time.monotonic() - t0 < 2
+    gate.set()
+    assert benchmark.wait(view.id, 5) is not None
+
+
+def test_an_empty_query_is_refused(out):
+    with pytest.raises(ValueError):
+        benchmark.start("   ", services=FakeScan())
+
+
+def test_key_keeps_romanian_letters_and_ignores_spacing_and_case():
+    assert benchmark.key("#Muzică  nouă", "ro") == benchmark.key("#muzică nouă", "RO")
+    assert benchmark.key("#muzică", "RO") != benchmark.key("#muzica", "RO")

@@ -256,3 +256,24 @@ def test_rejects_a_visualizer_style_without_a_reference(client):
 
 def test_rejects_an_unknown_placement(client):
     assert post_job(client, footage=(), data={"symbol_placement": "sideways"}).status_code == 400
+
+
+# ---------- TikTok benchmark ----------
+
+def test_benchmark_endpoints_round_trip(client, paths, monkeypatch):
+    import benchmark
+    from test_benchmark import FakeScan
+
+    benchmark.reset()
+    monkeypatch.setattr(main, "benchmark_services", FakeScan())
+    r = client.post("/benchmark", json={"query": "#muzicaromaneasca"})
+    assert r.status_code == 200
+    bid = r.json()["id"]
+    benchmark.wait(bid, 5)
+    got = client.get(f"/benchmark/{bid}").json()
+    assert got["status"] == "done" and got["brief"]["n_videos"] == 12
+    assert client.get(f"/benchmark/{bid}/files/videos/v0.mp4").status_code == 200
+    assert client.get(f"/benchmark/{bid}/files/../../x").status_code in (400, 404)
+    assert client.get("/benchmark/0123456789abcdef").status_code == 404
+    assert client.post("/benchmark", json={"query": "  "}).status_code == 422
+    benchmark.reset()

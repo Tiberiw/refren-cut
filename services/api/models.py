@@ -258,6 +258,18 @@ class TrendBrief(BaseModel):
     top: list[TopVideo] = []
 
 
+BenchmarkStatus = Literal["scanning", "watching", "done", "failed"]
+
+
+class BenchmarkView(BaseModel):
+    id: str
+    status: BenchmarkStatus
+    message: str = ""
+    query: str
+    country: str
+    brief: TrendBrief | None = None
+
+
 # ---------- planner ----------
 
 class ClipPlan(BaseModel):
