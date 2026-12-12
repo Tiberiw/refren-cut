@@ -134,8 +134,9 @@ def distil(query: str, country: str, videos: list[TikTokVideo], edits: dict[str,
     fr = _format_rule([edits[v.id] for v in win if v.id in edits], [edits[v.id] for v in rest if v.id in edits])
     if fr and len(rules) < MAX_RULES:
         rules.append(fr)
-    tags = Counter(t.lower().lstrip("#") for v in (win or pool) for t in v.hashtags)
-    hashtags = [f"#{t}" for t, _ in tags.most_common() if t and t not in GENERIC_TAGS][:8]
+    # a tag counts once per video, and only if at least 2 winners use it (no single artist's own tag)
+    tags = Counter(t for v in (win or pool) for t in dict.fromkeys(h.lower().lstrip("#") for h in v.hashtags))
+    hashtags = [f"#{t}" for t, n in tags.most_common() if n >= 2 and t and t not in GENERIC_TAGS][:8]
     top = [TopVideo(url=v.url, author=v.author, cover_url=cover_url(v) if v.cover else "", views=v.views,
                     engagement=round(engagement(v), 4))
            for v in sorted(pool, key=engagement, reverse=True)[:3]]

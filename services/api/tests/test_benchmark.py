@@ -234,3 +234,11 @@ def test_watch_skips_videos_longer_than_2_minutes(tmp_path):
     got = benchmark.watch(llm, [video(0, duration=266.0), video(1, duration=40.0)], tmp_path, tmp_path / "d",
                           workers=1)
     assert set(got) == {"v1"} and len(llm.files[0]) == 1
+
+
+def test_distil_keeps_only_hashtags_at_least_2_winners_use():
+    vids, edits = _scan()
+    vids[0] = vids[0].model_copy(update={"hashtags": vids[0].hashtags + ["inna", "smiley"]})
+    b = benchmark.distil("q", "RO", vids, edits, cover)
+    assert "#inna" not in b.hashtags and "#smiley" not in b.hashtags
+    assert "#popromanesc" in b.hashtags

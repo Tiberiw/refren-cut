@@ -97,3 +97,24 @@ def test_normalise_reads_counts_from_stats_shape_too():
     raw["stats"] = {"playCount": 2000, "shareCount": 5, "collectCount": "7", "diggCount": 9, "commentCount": 1}
     v = tiktok.normalise(raw)
     assert isinstance(v, TikTokVideo) and (v.views, v.shares, v.saves) == (2000, 5, 7)
+
+
+def test_fetch_drops_ai_music(monkeypatch):
+    monkeypatch.setattr(config, "APIFY_TOKEN", "tok")
+    items = [item(1), item(2, isAiGenerated=True),
+             item(3, hashtags=[{"name": "yonykmusic"}, {"name": "romania"}]),
+             item(4, text="piesă nouă făcută cu Suno #muzica"), item(5)]
+    client = httpx.Client(transport=httpx.MockTransport(lambda r: httpx.Response(200, json=items)))
+    assert [v.id for v in tiktok.fetch("#a", 10, client=client)] == ["7001", "7005"]
+
+
+def test_fetch_asks_for_extra_videos_to_make_up_for_the_dropped_ones(monkeypatch):
+    monkeypatch.setattr(config, "APIFY_TOKEN", "tok")
+    seen = {}
+
+    def handler(req):
+        seen["body"] = json.loads(req.content)
+        return httpx.Response(200, json=[])
+
+    tiktok.fetch("#a", 50, client=httpx.Client(transport=httpx.MockTransport(handler)))
+    assert seen["body"]["resultsPerPage"] == 65

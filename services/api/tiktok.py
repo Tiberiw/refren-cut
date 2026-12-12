@@ -13,8 +13,23 @@ APIFY = "https://api.apify.com/v2"
 TIMEOUT = 300.0          # run-sync waits at most 5 minutes on Apify's side
 
 
+# AI-generated music isn't competition worth copying: dropped by Apify's flag or by these tags / caption words.
+AI_MUSIC_TAGS = {"aimusic", "aisong", "aisongs", "aigenerated", "aigeneratedmusic", "aicover", "aimusicvideo",
+                 "suno", "sunoai", "udio", "udioai", "yonykmusic"}
+AI_MUSIC_WORDS = ("suno", "udio", "ai music", "muzica ai", "muzică ai", "generat cu ai", "generată cu ai",
+                  "made with ai", "ai generated", "ai-generated")
+
+
 class TikTokError(RuntimeError):
     pass
+
+
+def is_ai_music(item: dict) -> bool:
+    if item.get("isAiGenerated"):
+        return True
+    tags = {(h.get("name", "") if isinstance(h, dict) else str(h)).lower() for h in item.get("hashtags") or []}
+    text = (item.get("text") or "").lower()
+    return bool(tags & AI_MUSIC_TAGS) or any(w in text for w in AI_MUSIC_WORDS)
 
 
 def parse_query(q: str) -> dict:
@@ -76,7 +91,7 @@ def fetch(q: str, n: int, *, country: str = "RO", client: httpx.Client | None = 
     client = client or httpx.Client(timeout=TIMEOUT + 30)
     url = f"{APIFY}/acts/{config.APIFY_ACTOR}/run-sync-get-dataset-items"
     try:
-        r = client.post(url, json=apify_input(q, n, country),
+        r = client.post(url, json=apify_input(q, -(-n * 13 // 10), country),
                         headers={"Authorization": f"Bearer {config.APIFY_TOKEN}"}, timeout=TIMEOUT + 30)
     except httpx.HTTPError as e:
         raise TikTokError(f"Apify did not answer: {e}") from e
@@ -85,7 +100,7 @@ def fetch(q: str, n: int, *, country: str = "RO", client: httpx.Client | None = 
     items = r.json()
     if not isinstance(items, list):
         raise TikTokError("Apify answered something that is not a list of videos")
-    videos = [v for v in (normalise(i) for i in items if isinstance(i, dict)) if v]
+    videos = [v for v in (normalise(i) for i in items if isinstance(i, dict) and not is_ai_music(i)) if v]
     seen: set[str] = set()
     return [v for v in videos if not (v.id in seen or seen.add(v.id))][:n]
 
