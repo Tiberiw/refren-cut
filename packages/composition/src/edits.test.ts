@@ -162,13 +162,16 @@ describe("normalize", () => {
     expect(n.audio.fade_in).toBe(0);
   });
 
-  it("snaps cuts to beats when asked", () => {
+  it("snaps cuts to the 8th-note grid when asked (same grid as validate_project)", () => {
     const p = base();
     p.shots[0].length = 2.2;
     p.shots[1].clip_t = 2.2;
     p.shots[1].length = 1.8;
-    const n = normalize(p, true);
-    expect(n.shots[1].clip_t).toBeCloseTo(2.0);
+    expect(normalize(p, true).shots[1].clip_t).toBeCloseTo(2.25); // beats every 0.5 s: 8ths every 0.25 s
+    p.shots[0].length = 2.1;
+    p.shots[1].clip_t = 2.1;
+    p.shots[1].length = 1.9;
+    expect(normalize(p, true).shots[1].clip_t).toBeCloseTo(2.0);
   });
 
   it("leaves a valid project unchanged", () => {

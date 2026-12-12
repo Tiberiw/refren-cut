@@ -118,3 +118,27 @@ def waveform_peaks(wav: Path, n: int = 800) -> list[float]:
     peaks = np.array([c.max() if len(c) else 0.0 for c in chunks])
     top = peaks.max()
     return [float(p) for p in (peaks / top if top > 0 else peaks)]
+
+
+HAT_MIN_HZ = 6000.0  # hi-hats and other bright percussion live above this
+
+
+def hat_onsets(wav: Path) -> list[tuple[float, float]]:
+    """Hi-hat (bright percussion) hits: (time in s, strength 0-1). Onsets of the spectrum above HAT_MIN_HZ,
+    so kick, bass and most of the voice don't count. Used to place fast cuts on the hats."""
+    import librosa
+    import numpy as np
+
+    y, sr = librosa.load(str(wav), sr=22050, mono=True)
+    hop = 256
+    S = np.abs(librosa.stft(y, n_fft=1024, hop_length=hop))
+    freqs = librosa.fft_frequencies(sr=sr, n_fft=1024)
+    hf = S[freqs >= HAT_MIN_HZ]
+    env = librosa.onset.onset_strength(S=librosa.amplitude_to_db(hf, ref=np.max), sr=sr, hop_length=hop)
+    if env.max() <= 0:
+        return []
+    env = env / env.max()
+    frames = librosa.onset.onset_detect(onset_envelope=env, sr=sr, hop_length=hop, backtrack=False,
+                                        delta=0.15, wait=2)
+    times = librosa.frames_to_time(frames, sr=sr, hop_length=hop)
+    return [(round(float(t), 3), round(float(env[f]), 3)) for t, f in zip(times, frames)]

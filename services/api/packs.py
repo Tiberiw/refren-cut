@@ -2,7 +2,7 @@
 
 from pydantic import BaseModel
 
-from models import Adjustment, EffectType, LookId, PackId, Transition
+from models import Adjustment, CaptionStyle, EffectType, LookId, PackId, Transition
 
 
 class Pack(BaseModel):
@@ -45,3 +45,17 @@ _ORDER: list[tuple[PackId, LookId]] = [
 def assign(index: int) -> tuple[PackId, LookId]:
     """Clip index → (pack, look). Variants (index ≥ 4) keep rotating."""
     return _ORDER[index % len(_ORDER)]
+
+
+# Caption look per draft: each pack has its own font, colours and size mix (label feedback: no hard-coded
+# yellow, different styles on the 4 drafts). Used when the user kept the default caption style.
+CAPTION_LOOKS: dict[PackId, CaptionStyle] = {
+    "punch": CaptionStyle(font="Anton", highlight="#FF2D95", text="#FFFFFF", outline="#000000",
+                          small_font="Poppins Medium", small_scale=0.5),
+    "flash": CaptionStyle(font="Bebas Neue", highlight="#00E5FF", text="#FFFFFF", outline="#001018",
+                          small_font="Poppins Medium", small_scale=0.6),
+    "cinematic": CaptionStyle(font="DM Serif Display", highlight="#FFC94A", text="#FFF6E0", outline="#2A1A00",
+                              small_font="Poppins Medium", small_scale=0.55),
+    "minimal": CaptionStyle(font="Poppins Black", highlight="#39FF14", text="#FFFFFF", outline="#000000",
+                            small_font="Poppins Medium", small_scale=0.45),
+}

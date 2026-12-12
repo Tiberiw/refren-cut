@@ -24,8 +24,11 @@ class CaptionStyle(BaseModel):
     highlight: str = "#FFE500"
     text: str = "#FFFFFF"
     outline: str = "#000000"
+    # Mixed sizes: the longest word(s) of a row in `font`, the others small in `small_font` at `small_scale`.
+    small_font: str = "Poppins Medium"
+    small_scale: float = Field(default=0.55, ge=0.3, le=1.0)
 
-    @field_validator("font")
+    @field_validator("font", "small_font")
     @classmethod
     def _known_font(cls, v: str) -> str:
         if v not in FONT_POOL:

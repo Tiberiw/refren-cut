@@ -49,6 +49,12 @@ function enforceMinCut(cuts: number[], length: number): number[] {
   return out;
 }
 
+/** Beats and the 8th notes between them: cuts land here (same grid as validate_project). */
+export function eighthGrid(beats: number[]): number[] {
+  const mids = beats.slice(1).map((b, i) => (beats[i] + b) / 2);
+  return [...beats, ...mids].sort((a, b) => a - b);
+}
+
 function snapCuts(cuts: number[], beats: number[], length: number): number[] {
   if (!beats.length) return cuts;
   const m = LIMITS.min_cut;
@@ -77,7 +83,7 @@ export function normalize(input: Project, snap = false): Project {
   const p = copy(input);
   if (p.shots.length) {
     let cuts = currentCuts(p);
-    if (snap) cuts = snapCuts(cuts, p.markers.beats, p.length);
+    if (snap) cuts = snapCuts(cuts, eighthGrid(p.markers.beats), p.length);
     cuts = enforceMinCut(cuts, p.length);
     layoutShots(p, cuts);
     p.shots.forEach(clampShot);

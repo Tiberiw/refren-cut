@@ -8,8 +8,7 @@ What makes a music clip catchy, written as rules. The prompts in `services/api/p
 
 ## Rhythm
 - Cuts land on beats, always. Off-beat cuts feel amateur immediately.
-- Cut once per bar, on the downbeat, in every part and every style (label feedback, 12 Dec). Never cut faster than 0.35 s.
-- Every other bar is a **double cut**: cuts on beats 3 and 4 too (shots of 2, 1, 1 beats). Chaotic, but on the rhythm. Skipped when a beat is shorter than 0.35 s.
+- Cuts follow the music's small events: **sung syllables and hi-hats**, quantised to the 8th-note grid (half beats), so they stay on the rhythm. Downbeats count too. Fast pace: about 0.6 s per shot in the chorus, 0.8 s elsewhere. **Never shorter than 0.30 s** (label feedback, 12 Dec).
 - Variants differ in moment, footage, pack and look, not in cut speed.
 
 ## Footage
@@ -18,6 +17,7 @@ What makes a music clip catchy, written as rules. The prompts in `services/api/p
 - Every file is used once before any file is used again. Repeats add up to **at most 2 s per reel**.
 - A repeated file takes a piece far from the pieces already used (start, middle, end: the illusion of a time skip). No footage moment repeats.
 - Never two pieces of the same file back to back.
+- Short themed runs: 2–3 related shots in a row (concert, nature, night, animals…) read as a story; never a long run of one theme. Judge feedback: a random jump every cut feels disjointed.
 - Colour match: the next shot starts with colours close to the ones the previous shot ends with; if that's too hard, at least avoid harsh jumps.
 - Crop to 9:16 around the subject. If no subject is found, centre crop; blurred-background fill as last resort.
 
@@ -53,7 +53,7 @@ This section is the source for the effects prompt (`services/api/prompts/effects
 - **Don't speed-ramp shots where the artist sings to camera.** Lip-sync breaks.
 
 ## Captions
-- Word-by-word karaoke highlight, 2–4 words per line, timed to the vocals.
+- Word-by-word karaoke highlight, **4–6 words per line**, timed to the vocals. Mixed sizes: the longest word of each line big in the caption font, the others small in a lighter font (Poppins Medium).
 - Big, bold, high contrast, lower third, inside TikTok's safe area (not in the bottom ~15%, not under the right-side buttons).
 - Correct Romanian letters (ă â î ș ț). English lines stay exactly as sung.
 - No captions during instrumental parts. That's fine.
@@ -61,7 +61,7 @@ This section is the source for the effects prompt (`services/api/prompts/effects
 ## Variants
 - A job makes 4 clips. Clips 1–3 use the user's length (20–40 s); clip 4 is the AI's pick (20–50 s, the length follows the chosen section).
 - Clips differ in part of the song (pre-chorus + chorus, chorus, hook, verse, bridge), style (calm/normal/hype), effect pack and colour look. At most 3 of the 4 clips use the same part.
-- The double-cut bars carry the energy: a **shake on the beat-3 cut** and a **transition on the beat-4 cut**. Other cuts stay straight.
+- A **transition on every other cut that lands on a downbeat**; a **shake on a cut that lands on a sung syllable**, at most once per bar. Other cuts stay straight.
 - Effect packs: punch (zoom transitions, shake, build-up zoom), flash (flash and whip transitions alternating, shake, rare snare hit), cinematic (a zoom on every other double bar, no shake, build-up zoom), minimal (straight cuts). Each pack has its own look. **Don't overuse effects**: no punch-in bounce on cuts, at most one effect or transition per beat. No effect is mandatory.
 - A shot is never used twice in one clip; different clips may reuse the same shot.
 - Fade-in / fade-out are chosen at random per clip and can be toggled in the editor.

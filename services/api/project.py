@@ -19,7 +19,7 @@ from captions import build_lines
 from config import LIMITS
 from models import (Audio, CaptionStyle, ClipPlan, Effect, EffectType, LookId, Markers, Meta, PackId, Project,
                     Section, Shot, ShotPlacement, SongAnalysis, Style, WordTiming)
-from packs import LOOKS, PACKS
+from packs import CAPTION_LOOKS, LOOKS, PACKS
 
 EPS = 1e-6
 LIP_SYNC_TAGS = {"artist_face", "closeup"}
@@ -42,7 +42,15 @@ NOVEL_TAG_BONUS = 12.0  # per tag the clip hasn't shown yet
 QUALITY_WEIGHT = 20.0  # per 1.0 of Gemini score
 OPENER_POOL = 5  # the opener is one of the 5 best shots, rotated by the clip's seed, so a job's clips start differently
 FILE_BIAS = 30.0  # a seeded preference per file (0..30), so a job's clips lean on different files
-COLORS_VERSION = "2"  # bump when media.color_samples changes
+COLORS_VERSION = "2"
+# Themed runs (judge feedback: a random jump every cut feels disjointed): 2-3 related shots in a row.
+THEMES: list[tuple[str, set[str]]] = [
+    ("concert", {"stage", "crowd"}),
+    ("people", {"artist_face", "artist_full", "selfie", "closeup", "dancing"}),
+    ("places", {"wide", "vlog", "backstage", "studio"}),
+]
+THEME_RUN = 3  # longest run of one theme
+THEME_BONUS = 40.0  # colour-distance units: stay in the theme until the run is long enough, then leave it  # bump when media.color_samples changes
 
 
 def _clamp(v: float, lo: float, hi: float) -> float:
@@ -55,41 +63,74 @@ def _in_chorus(t: float, sections: list[Section]) -> bool:
 
 # ---------- timing ----------
 
-CutKind = str  # "bar" (downbeat), "b3" / "b4" (beats 3 and 4 of a double-cut bar)
+CutKind = str  # "down" (on a downbeat), "syll" (on a sung syllable), "other"
+
+# Pace: target shot length in beats (chorus, elsewhere), scaled by style. Fast (label feedback, 12 Dec).
+_PACE: dict[Style, float] = {"calm": 1.1, "normal": 1.0, "hype": 0.8}
+PACE_BEATS = (1.25, 2.0)
+SYLLABLE_SCORE, HAT_SCORE, DOWNBEAT_SCORE, BEAT_SCORE = 1.0, 0.8, 0.6, 0.3
+PACE_WEIGHT = 2.0  # score lost at 100% off the target shot length (squared: small drifts cost little)
 
 
-def cut_plan(song: SongAnalysis, start: float, end: float, style: Style,
-             sections: list[Section]) -> list[tuple[float, CutKind]]:
-    """Interior cuts in clip time, all on beats: one per bar, and every other bar a double cut (beats 3 and 4
-    too, shots of 2, 1, 1 beats). The double cut is skipped where a one-beat shot would be under min_cut."""
+def eighth_grid(beats: list[float]) -> list[float]:
+    """Beats and the 8th notes between them: where cuts may land (hats and syllables are quantised here)."""
+    mids = [(a + b) / 2 for a, b in zip(beats, beats[1:])]
+    return sorted(beats + mids)
+
+
+def cut_plan(song: SongAnalysis, start: float, end: float, style: Style, sections: list[Section],
+             onsets: list[float] | None = None, hats: list[tuple[float, float]] | None = None,
+             ) -> list[tuple[float, CutKind]]:
+    """Interior cuts in clip time on the 8th-note grid, following sung syllables (`onsets`, song time) and
+    hi-hats (`hats`: (time, strength)), plus downbeats. Fast pace, never shorter than min_cut."""
     beats = song.beats
     if not beats:
         return []
     min_cut = LIMITS["min_cut"]
-    chorus_n, other_n = _RHYTHM[style]
-    i = bisect.bisect_left(beats, start - EPS)
-    if i >= len(beats):
-        return []
+    beat = sorted(b - a for a, b in zip(beats, beats[1:]))[len(beats) // 2] if len(beats) > 1 else 0.5
+    bar = 4 * beat
+    grid = [g for g in eighth_grid(beats) if start + min_cut - EPS <= g <= end - min_cut + EPS]
+    downs = song.downbeats
+    syll = sorted(onsets or [])
+    hat = sorted(hats or [])
+    hat_t = [h[0] for h in hat]
+
+    def near(xs: list[float], t: float, tol: float) -> int | None:
+        i = bisect.bisect_left(xs, t - tol)
+        return i if i < len(xs) and abs(xs[i] - t) <= tol else None
+
+    def score(g: float) -> tuple[float, CutKind]:
+        sc, kind = 0.0, "other"
+        if near(downs, g, 0.02) is not None:
+            sc += DOWNBEAT_SCORE
+            kind = "down"
+        elif near(beats, g, 0.02) is not None:
+            sc += BEAT_SCORE
+        if near(syll, g, 0.06) is not None:
+            sc += SYLLABLE_SCORE
+            if kind == "other":
+                kind = "syll"
+        k = near(hat_t, g, 0.04)
+        if k is not None:
+            sc += HAT_SCORE * hat[k][1]
+        return sc, kind
+
+    scored = [(g, *score(g)) for g in grid]
     cuts: list[tuple[float, CutKind]] = []
-    bar = 0
-    last = end - min_cut + EPS
+    last = start
     while True:
-        n = chorus_n if _in_chorus(beats[i], sections) else other_n
-        j = i + n
-        while j < len(beats) and beats[j] - beats[i] < min_cut:
-            j += 1
-        bar_end = beats[j] if j < len(beats) else end
-        if bar % 2 == 1 and n == 4 and j == i + 4 and i + 3 < len(beats):
-            b2, b3 = beats[i + 2], beats[i + 3]
-            if (b2 - beats[i] >= min_cut and b3 - b2 >= min_cut and bar_end - b3 >= min_cut
-                    and b3 <= last):
-                cuts.append((b2 - start, "b3"))
-                cuts.append((b3 - start, "b4"))
-        if j >= len(beats) or beats[j] > last:
+        chorus = _in_chorus(last, sections)
+        target = max(min_cut, PACE_BEATS[0 if chorus else 1] * _PACE[style] * beat)
+        hi = min(last + 2 * target, last + LIMITS["max_shot_bars"] * bar)
+        window = [c for c in scored if last + min_cut - EPS <= c[0] <= hi + EPS]
+        if not window:
             break
-        cuts.append((beats[j] - start, "bar"))
-        i = j
-        bar += 1
+        g, _, kind = max(window, key=lambda c: c[1] - PACE_WEIGHT * (((c[0] - last) - target) / target) ** 2)
+        if end - g < min_cut - EPS:
+            break
+        # a syllable cut that is also on a downbeat stays "down"; record syllable-ness separately for shakes
+        cuts.append((round(g - start, 6), kind if kind != "down" or near(syll, g, 0.06) is None else "down+syll"))
+        last = g
     return cuts
 
 
@@ -219,13 +260,30 @@ def _fill(slots: list[float], shots: list[Shot], durations: dict[str, float],
         last = picks[-1]
         return _color_at(colors, last.shot.footage, last.start + last.length_used)
 
+    def theme(s: Shot) -> str | None:
+        tags = set(s.tags)
+        return next((name for name, ts in THEMES if tags & ts), None)
+
+    def run_len() -> int:
+        n, th = 0, theme(picks[-1].shot)
+        for pk in reversed(picks):
+            if theme(pk.shot) != th:
+                break
+            n += 1
+        return n
+
     def value(s: Shot, a: float) -> float:
         if not picks:  # the opener: one of the best shots (whatever is in it), chosen by the clip's seed
             return (1.0 if s.id == opener else 0.0) + s.score
         share = file_uses.get(s.footage, 0) / len(picks)
         novel = len(set(s.tags) - shown_tags - BAD_TAGS)
+        th, last_th = theme(s), theme(picks[-1].shot)
+        run = 0.0
+        if th is not None and th == last_th:
+            n = run_len()
+            run = THEME_BONUS if n < 2 else (THEME_BONUS * 0.25 if n < THEME_RUN else -THEME_BONUS * 2)
         return (-_color_dist(prev_color(), _color_at(colors, s.footage, a)) + NOVEL_TAG_BONUS * novel
-                + QUALITY_WEIGHT * (s.score - FILE_SHARE_PENALTY * share) + bias[s.footage])
+                + QUALITY_WEIGHT * (s.score - FILE_SHARE_PENALTY * share) + bias[s.footage] + run)
 
     def take(s: Shot, ref: str, a: float, slot: float, speed: float) -> None:
         nonlocal repeat_s
@@ -447,6 +505,37 @@ def footage_colors(job_id: str, files: list[str]) -> Colors:
         return {f: c for f, c in ex.map(one, todo) if c}
 
 
+def song_hats(job_id: str) -> list[tuple[float, float]]:
+    """Hi-hat hits of a job's song (analysis.song.hat_onsets), cached by file content. [] if unavailable."""
+    from analysis.song import hat_onsets
+    for wav in (config.OUT / job_id / "song.wav", config.DATA / job_id / "song.wav"):
+        if wav.is_file():
+            break
+    else:
+        return []
+    try:
+        st = wav.stat()
+        with wav.open("rb") as fh:
+            head = fh.read(1 << 20)
+        key = hashlib.sha1(f"hats1|{st.st_size}|".encode() + head).hexdigest()[:16]
+        cache = config.OUT / "cache" / "hats" / f"{key}.json"
+        if cache.is_file():
+            return [tuple(x) for x in json.loads(cache.read_text(encoding="utf-8"))]
+        hats = hat_onsets(wav)
+        cache.parent.mkdir(parents=True, exist_ok=True)
+        cache.write_text(json.dumps(hats), encoding="utf-8")
+        return hats
+    except Exception:  # noqa: BLE001 - hats are a nicety; syllables and downbeats still drive the cuts
+        return []
+
+
+def _caption_look(chosen: CaptionStyle | None, pack: PackId) -> CaptionStyle:
+    """The user's caption style if they picked one; else the draft's own look (one per pack)."""
+    if chosen is not None and chosen != CaptionStyle():
+        return chosen.model_copy()
+    return CAPTION_LOOKS[pack].model_copy()
+
+
 # ---------- build ----------
 
 def _markers(song: SongAnalysis, s: float, e: float, vocal_peaks: list[float]) -> Markers:
@@ -463,10 +552,13 @@ def _markers(song: SongAnalysis, s: float, e: float, vocal_peaks: list[float]) -
 def build_project(*, job_id: str, clip_id: str, plan: ClipPlan, song: SongAnalysis, words: list[WordTiming],
                   shots: list[Shot], footage_durations: dict[str, float], vocal_peaks: list[float],
                   caption_style: CaptionStyle | None, pack: PackId, look: LookId, seed: int,
-                  ai_pick: bool, colors: Colors | None = None) -> Project:
+                  ai_pick: bool, colors: Colors | None = None,
+                  hats: list[tuple[float, float]] | None = None) -> Project:
     s, e = fit_window(song, plan.start, plan.length)
     length = round(e - s, 6)
-    plan_cuts = cut_plan(song, s, e, plan.style, song.sections)
+    if hats is None:
+        hats = song_hats(job_id)
+    plan_cuts = cut_plan(song, s, e, plan.style, song.sections, onsets=[w.start for w in words], hats=hats)
     cuts = [t for t, _ in plan_cuts]
     kinds = ["start"] + [k for _, k in plan_cuts]
     bounds = [0.0] + cuts + [length]
@@ -476,17 +568,22 @@ def build_project(*, job_id: str, clip_id: str, plan: ClipPlan, song: SongAnalys
     picks = _fill(slots, shots, footage_durations, colors, seed) if shots else []
     p = PACKS[pack]
     placements = []
-    double_n = 0
+    down_n = 0
     shake_at: list[float] = []
+    shake_bars: set[int] = set()
+    clip_downs = [d - s for d in song.downbeats if s - EPS <= d <= e + EPS]
     for i, (pick, t, slot) in enumerate(zip(picks, bounds, slots)):
-        # The double-cut bars carry the energy: shake on the beat-3 cut, a transition on the beat-4 cut.
+        # A transition on every other downbeat cut; a shake on a syllable cut, at most once per bar.
         transition = "none"
-        if kinds[i] == "b3" and p.shake_on_double:
-            shake_at.append(t)
-        if kinds[i] == "b4":
-            if p.transitions:
-                transition = p.transitions[double_n % len(p.transitions)]
-            double_n += 1
+        if kinds[i].startswith("down"):
+            if p.transitions and down_n % 2 == 0:
+                transition = p.transitions[(down_n // 2) % len(p.transitions)]
+            down_n += 1
+        if "syll" in kinds[i] and transition == "none" and p.shake_on_double:
+            bar_i = bisect.bisect_right(clip_downs, t + EPS) - 1
+            if bar_i not in shake_bars:
+                shake_bars.add(bar_i)
+                shake_at.append(t)
         placements.append(ShotPlacement(
             id=f"s{i + 1}", shot_ref=pick.ref, clip_t=t, length=slot,
             footage=f"proxies/{pick.shot.footage}", footage_start=pick.start,
@@ -503,7 +600,7 @@ def build_project(*, job_id: str, clip_id: str, plan: ClipPlan, song: SongAnalys
     project = Project(
         job_id=job_id, clip_id=clip_id, song_start=s, length=length,
         part=plan.part, style=plan.style, pack=pack, look=look, seed=seed,
-        caption_style=caption_style or CaptionStyle(), adjustment=LOOKS[look].model_copy(),
+        caption_style=_caption_look(caption_style, pack), adjustment=LOOKS[look].model_copy(),
         shots=placements, effects=_effects(pack, length, shake_at,
                                            [x.clip_t for x in placements if x.transition_in != "none"],
                                            markers, chorus_starts),
@@ -522,7 +619,7 @@ def validate_project(p: Project, song: SongAnalysis | None = None) -> Project:
     min_cut = LIMITS["min_cut"]
     shots = sorted(q.shots, key=lambda s: s.clip_t)
     if song is not None and song.beats:
-        grid = [b - q.song_start for b in song.beats]
+        grid = [b - q.song_start for b in eighth_grid(song.beats)]
         for s in shots[1:]:
             s.clip_t = snap(s.clip_t, grid)
     kept = []

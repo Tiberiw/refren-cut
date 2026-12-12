@@ -41,17 +41,18 @@ def _words():
 
 
 def build(song, shots=None, *, style="normal", start=48.32, length=30, prefer_tags=(), seed=3, pack="punch",
-          look="punchy", vocal_peaks=(), durs=None, colors=None):
+          look="punchy", vocal_peaks=(), durs=None, colors=None, hats=None):
     plan = ClipPlan(why="w", part="chorus", start=start, length=length, style=style, prefer_tags=list(prefer_tags),
                     reason="r", tiktok_caption="c")
     return build_project(job_id="j1", clip_id="c1", plan=plan, song=song, words=_words(), shots=shots,
                          footage_durations=durs or DURS, vocal_peaks=list(vocal_peaks), caption_style=None,
-                         pack=pack, look=look, seed=seed, ai_pick=False, colors=colors)
+                         pack=pack, look=look, seed=seed, ai_pick=False, colors=colors, hats=hats or [])
 
 
-def test_cuts_on_beats(song, shots):
+def test_cuts_on_the_8th_grid_and_clip_starts_on_a_downbeat(song, shots):
     p = build(song, shots)
-    assert all(min(abs(s.clip_t - b) for b in p.markers.beats) < 1e-3 for s in p.shots[1:])
+    grid = _grid(song, p.song_start)
+    assert all(_on(s.clip_t, grid) for s in p.shots[1:])
     assert p.song_start in song.downbeats
 
 
@@ -63,23 +64,44 @@ def test_shots_contiguous_and_fill_clip(song, shots):
     assert abs(p.shots[-1].clip_t + p.shots[-1].length - p.length) < 1e-6
 
 
+def _grid(song, start):
+    b = song.beats
+    return sorted([x - start for x in b] + [(x + y) / 2 - start for x, y in zip(b, b[1:])])
+
+
+def _on(t, grid, tol=1e-3):
+    return min(abs(t - g) for g in grid) < tol
+
+
 @pytest.mark.parametrize("style", ["calm", "normal", "hype"])
-def test_one_bar_then_a_double_cut_bar(song, style):
-    # 120 BPM: one bar = 2 s. Bar 1: one shot. Bar 2: cuts on beats 3 and 4 too (2, 1, 1 beats). Repeat.
+def test_cuts_on_the_8th_grid_fast_and_never_under_min_cut(song, style):
     cuts = cut_times(song, 48.32, 72.32, style, song.sections)
-    gaps = [round(b - a, 2) for a, b in zip([0.0] + cuts, cuts + [24.0])]
-    assert gaps == [2.0, 1.0, 0.5, 0.5] * 6
+    grid = _grid(song, 48.32)
+    gaps = [b - a for a, b in zip([0.0] + cuts, cuts + [24.0])]
+    assert all(_on(c, grid) for c in cuts)
+    assert min(gaps) >= LIMITS["min_cut"] - 1e-6
+    assert sum(gaps) / len(gaps) <= 1.0  # fast pace (120 BPM test song: a beat is 0.5 s)
+    chorus = [g for c, g in zip([0.0] + cuts, gaps) if c < 16.0]  # chorus 48.32-64.32
+    verse = [g for c, g in zip([0.0] + cuts, gaps) if c >= 16.0]
+    assert sum(chorus) / len(chorus) < sum(verse) / len(verse)
 
 
-def test_no_double_cut_when_beats_are_too_fast():
-    from models import SongAnalysis
-    beat = 0.3  # 200 BPM: a one-beat shot would be under min_cut
-    beats = [round(i * beat, 6) for i in range(200)]
-    song = SongAnalysis(bpm=200, beats=beats, downbeats=beats[::4], beat_positions=[i % 4 + 1 for i in range(200)],
-                        sections=[], duration=60.0)
-    cuts = cut_times(song, 0.0, 24.0, "normal", [])
-    gaps = [round(b - a, 2) for a, b in zip([0.0] + cuts, cuts)]
-    assert min(gaps) >= LIMITS["min_cut"]
+def test_cuts_follow_sung_syllables(song):
+    from project import cut_plan
+    start = 48.32
+    syll = [start + x for x in (0.75, 1.75, 2.25, 3.25, 4.75, 5.25, 6.75, 7.75)]  # off-beat 8ths
+    cuts = [t for t, _ in cut_plan(song, start, start + 10, "normal", song.sections, onsets=syll)]
+    hit = sum(1 for x in syll if any(abs((x - start) - c) < 0.03 for c in cuts))
+    assert hit >= 0.7 * len(syll), (cuts, syll)
+
+
+def test_cuts_follow_hi_hats(song):
+    from project import cut_plan
+    start = 48.32
+    hats = [(start + x, 1.0) for x in (0.75, 1.25, 2.75, 3.75, 4.25, 5.75, 6.25, 7.25)]
+    cuts = [t for t, _ in cut_plan(song, start, start + 10, "normal", song.sections, hats=hats)]
+    hit = sum(1 for x, _ in hats if any(abs((x - start) - c) < 0.03 for c in cuts))
+    assert hit >= 0.7 * len(hats), (cuts, hats)
 
 
 def test_no_shot_held_longer_than_2_bars(song, shots):
@@ -187,7 +209,7 @@ def test_project_meta_and_look(song, shots):
     p = build(song, shots, pack="cinematic", look="film")
     assert p.pack == "cinematic" and p.look == "film" and p.meta.edited_by == "ai" and p.adjustment.grain > 0
     assert p.audio.src == "song.wav" and p.shots[0].footage.startswith("proxies/")
-    assert p.caption_style.font == "Poppins ExtraBold"
+    assert p.caption_style.font == "DM Serif Display"  # the cinematic draft's own caption look
 
 
 def test_fades_random_but_seeded(song, shots):
@@ -221,13 +243,13 @@ def test_validate_makes_shots_contiguous_and_drops_outside_effects(sample_projec
     assert all(e.t < p.length for e in p.effects)
 
 
-def test_validate_snaps_cuts_to_beats(song, shots):
+def test_validate_snaps_cuts_to_the_8th_grid(song, shots):
     p = build(song, shots)
-    p.shots[1].clip_t += 0.2
-    p.shots[0].length += 0.2
+    p.shots[1].clip_t += 0.1
+    p.shots[0].length += 0.1
     fixed = validate_project(p, song)
-    beats = [b - p.song_start for b in song.beats]
-    assert all(min(abs(s.clip_t - b) for b in beats) < 1e-6 for s in fixed.shots)
+    grid = _grid(song, p.song_start)
+    assert all(_on(s.clip_t, grid, 1e-6) for s in fixed.shots)
 
 
 def test_validate_valid_project_unchanged(song, shots):
@@ -239,8 +261,8 @@ def test_beat_effects_rare(song, shots):
     """Don't overuse effects: snare hits at most once every 4 bars, only in the flash pack."""
     p = build(song, shots, pack="flash", style="hype")
     hits = [e.t for e in p.effects if e.type in ("punch_in", "flash", "whip")]
-    bar = 4 * 60 / song.bpm
-    assert hits and all(b - a >= 4 * bar - 1e-6 for a, b in zip(hits, hits[1:]))
+    bars = [max(i for i, d in enumerate(p.markers.downbeats) if d <= t + 1e-6) for t in hits]
+    assert hits and all(b - a >= 4 for a, b in zip(bars, bars[1:]))
     for pack in ("punch", "cinematic", "minimal"):
         assert not [e for e in build(song, shots, pack=pack).effects if e.type in ("punch_in", "flash", "whip")]
 
@@ -252,37 +274,33 @@ def test_no_bounce(song, shots, pack):
     assert not [e for e in p.effects if e.type == "punch_in"]
 
 
-def _double_bar_cuts(p):
-    """(beat-3 cut, beat-4 cut) shot indices of each double-cut bar: the two one-beat shots."""
-    beat = 60 / 120
-    out = []
-    for i in range(1, len(p.shots) - 1):
-        if abs(p.shots[i].length - beat) < 1e-3 and abs(p.shots[i + 1].length - beat) < 1e-3:
-            out.append((i, i + 1))
-    return out
-
-
-@pytest.mark.parametrize("pack,shake,transitions", [("punch", True, {"zoom"}), ("flash", True, {"flash", "whip"}),
-                                                    ("minimal", False, set())])
-def test_double_bars_shake_on_beat_3_and_transition_on_beat_4(song, shots, pack, shake, transitions):
+@pytest.mark.parametrize("pack,transitions", [("punch", {"zoom"}), ("flash", {"flash", "whip"}),
+                                               ("minimal", set())])
+def test_transitions_on_every_other_downbeat_cut(song, shots, pack, transitions):
     p = build(song, shots, pack=pack)
-    pairs = _double_bar_cuts(p)
-    assert len(pairs) >= 5
-    shakes = {round(e.t, 3) for e in p.effects if e.type == "shake"}
-    for i3, i4 in pairs:
-        assert (round(p.shots[i3].clip_t, 3) in shakes) == shake
-        assert p.shots[i3].transition_in == "none"
-    used = {p.shots[i4].transition_in for _, i4 in pairs}
-    assert used == (transitions or {"none"})
-    singles = [s for k, s in enumerate(p.shots[1:], 1) if all(k not in pr for pr in pairs)]
-    assert all(s.transition_in == "none" for s in singles)
+    downs = [s for s in p.shots[1:] if any(abs(s.clip_t - d) < 1e-3 for d in p.markers.downbeats)]
+    others = [s for s in p.shots[1:] if s not in downs]
+    assert len(downs) >= 6
+    assert all(s.transition_in == "none" for s in others)
+    with_t = [s.transition_in for s in downs]
+    if transitions:
+        assert set(with_t[0::2]) <= transitions and set(with_t[1::2]) == {"none"}
+    else:
+        assert set(with_t) == {"none"}
 
 
-def test_cinematic_transition_on_every_other_double_bar(song, shots):
-    p = build(song, shots, pack="cinematic")
-    t = [p.shots[i4].transition_in for _, i4 in _double_bar_cuts(p)]
-    assert t[0::2] == ["zoom"] * len(t[0::2]) and set(t[1::2]) == {"none"}
-    assert not [e for e in p.effects if e.type == "shake"]
+@pytest.mark.parametrize("pack,shake", [("punch", True), ("flash", True), ("cinematic", False), ("minimal", False)])
+def test_shake_on_syllable_cuts_at_most_once_per_bar(song, shots, pack, shake):
+    p = build(song, shots, pack=pack)
+    shakes = [e.t for e in p.effects if e.type == "shake"]
+    assert bool(shakes) == shake
+    words = [w.start for l in p.captions for w in l.words]
+    cuts = [s.clip_t for s in p.shots]
+    for t in shakes:
+        assert any(abs(t - c) < 1e-3 for c in cuts)
+        assert any(abs(t - w) < 0.15 for w in words)
+    bars = [max(i for i, d in enumerate(p.markers.downbeats) if d <= t + 1e-6) for t in shakes]
+    assert len(bars) == len(set(bars))
 
 
 def test_not_every_cut_has_a_transition(song, shots):
@@ -341,7 +359,7 @@ def test_hits_at_least_one_beat_apart(song, shots, pack):
 
 
 def test_dark_or_blurry_only_when_clean_files_run_out(song):
-    shots, durs = _roll(0, 30)  # 30 clean files for 24 shots
+    shots, durs = _roll(0, 60)  # more clean files than shots
     shots.append(Shot(id="dark-0", footage="dark.mp4", start=0.0, end=20.0, score=0.95, tags=["stage", "dark"]))
     durs["dark.mp4"] = 20.0
     p = build(song, shots, durs=durs)
@@ -361,15 +379,15 @@ def _roll(n_people: int, n_other: int, seconds: float = 20.0, score: float = 0.7
 
 
 def test_people_have_no_priority(song):
-    shots, durs = _roll(10, 10)
+    shots, durs = _roll(25, 25)
     p = build(song, shots, style="hype", prefer_tags=["artist_face", "crowd"], durs=durs)
     other = sum(1 for s in p.shots if "/o" in s.footage)
     assert other >= len(p.shots) // 3, [s.footage for s in p.shots]
 
 
 def test_every_file_once_before_any_repeats(song):
-    shots, durs = _roll(15, 15)
-    p = build(song, shots, durs=durs)  # 24 shots (one-bar and double-cut bars), 30 files
+    shots, durs = _roll(25, 25)
+    p = build(song, shots, durs=durs)  # ~32 fast shots, 50 files
     files = [s.footage for s in p.shots]
     assert len(files) == len(set(files))
 
@@ -418,7 +436,7 @@ def test_next_shot_matches_the_previous_shots_colours(song):
 
 def test_clips_of_a_job_show_different_footage(song):
     """The 4 clips of a job have different seeds: they must not repeat the same shot sequence."""
-    shots, durs = _roll(20, 20)
+    shots, durs = _roll(40, 40)
     for k, sh in enumerate(shots):
         sh.score = 0.6 + (k % 5) / 20
     a = build(song, shots, durs=durs, seed=1)
@@ -426,3 +444,58 @@ def test_clips_of_a_job_show_different_footage(song):
     shared = {s.footage for s in a.shots} & {s.footage for s in b.shots}
     assert len(shared) <= len(a.shots) * 0.7
     assert [s.footage for s in a.shots] != [s.footage for s in b.shots]
+
+
+# ---------- caption looks per draft (label feedback, 12 Dec) ----------
+
+def test_each_draft_gets_its_own_caption_look(song, shots):
+    from models import CaptionStyle
+    looks = [build(song, shots, pack=pk).caption_style for pk in ("punch", "flash", "cinematic", "minimal")]
+    assert len({l.font for l in looks}) == 4 and len({l.highlight for l in looks}) == 4
+    assert all(l.highlight != CaptionStyle().highlight for l in looks)  # no hard-coded yellow
+    assert len({l.small_scale for l in looks}) == 4 and all(l.small_font == "Poppins Medium" for l in looks)
+
+
+def test_the_default_style_counts_as_no_choice(song, shots):
+    from models import CaptionStyle
+    plan = ClipPlan(why="w", part="chorus", start=48.32, length=30, style="normal", prefer_tags=[], reason="r",
+                    tiktok_caption="c")
+    p = build_project(job_id="j1", clip_id="c1", plan=plan, song=song, words=_words(), shots=shots,
+                      footage_durations=DURS, vocal_peaks=[], caption_style=CaptionStyle(), pack="flash",
+                      look="cold", seed=1, ai_pick=False, colors={}, hats=[])
+    assert p.caption_style.font != CaptionStyle().font
+
+
+def test_a_style_the_user_picked_is_kept(song, shots):
+    from models import CaptionStyle
+    mine = CaptionStyle(font="Lobster", highlight="#123456", text="#FFFFFF", outline="#000000")
+    plan = ClipPlan(why="w", part="chorus", start=48.32, length=30, style="normal", prefer_tags=[], reason="r",
+                    tiktok_caption="c")
+    p = build_project(job_id="j1", clip_id="c1", plan=plan, song=song, words=_words(), shots=shots,
+                      footage_durations=DURS, vocal_peaks=[], caption_style=mine, pack="flash",
+                      look="cold", seed=1, ai_pick=False, colors={}, hats=[])
+    assert p.caption_style.font == "Lobster" and p.caption_style.highlight == "#123456"
+
+
+def test_shots_come_in_short_themed_runs(song):
+    """Judge feedback: a random jump every cut feels disjointed. Related shots come 2-3 in a row, never more."""
+    themes = {"concert": ["stage", "crowd"], "people": ["selfie", "dancing"], "places": ["wide"]}
+    shots, durs = [], {}
+    for k in range(60):
+        name = list(themes)[k % 3]
+        f = f"{name}{k}.mp4"
+        shots.append(Shot(id=f"{f[:-4]}-0", footage=f, start=0.0, end=20.0, score=0.7, subject_x=0.5,
+                          tags=themes[name]))
+        durs[f] = 20.0
+    p = build(song, shots, durs=durs, colors={})
+    kinds = [s.footage.split("/")[1].rstrip("0123456789.mp4") for s in p.shots]
+    runs, n = [], 1
+    for a, b in zip(kinds, kinds[1:]):
+        if a == b:
+            n += 1
+        else:
+            runs.append(n)
+            n = 1
+    runs.append(n)
+    assert max(runs) <= 3, kinds
+    assert sum(1 for r in runs if r >= 2) >= len(runs) * 0.6, kinds

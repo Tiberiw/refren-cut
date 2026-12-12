@@ -13,6 +13,9 @@ export interface CaptionStyle {
   highlight: string;
   text: string;
   outline: string;
+  /** Mixed sizes: the longest word(s) of a row in `font`, the others in `small_font` at `small_scale`. */
+  small_font?: string;
+  small_scale?: number;
 }
 
 export interface Adjustment {

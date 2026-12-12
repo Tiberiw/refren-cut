@@ -1,10 +1,10 @@
 {
   "user_length": [20, 40], "ai_length": [20, 50], "max_same_part": 3, "clips_per_job": 4,
-  "min_cut": 0.35, "max_shot_bars": 2, "speed": [0.5, 2.0], "punch": [0, 0.15],
+  "min_cut": 0.30, "max_shot_bars": 2, "speed": [0.5, 2.0], "punch": [0, 0.15],
   "effect_duration": { "punch_in": [0.2, 0.4], "flash": [0.1, 0.1], "whip": [0.2, 0.4],
                        "shake": [0.15, 0.25], "build_zoom": [2.0, 4.0] },
   "build_zoom_max_scale": 1.15, "shake_max_rotation_deg": 2, "intensity": [0, 1],
   "adjustment": { "exposure": [-1, 1], "contrast": [-1, 1], "saturation": [-1, 1],
                   "temperature": [-1, 1], "vignette": [0, 1], "grain": [0, 1] },
-  "fade_in": [0, 1.0], "fade_out": [0, 1.5], "caption_words_per_line": [2, 4], "caption_y": 0.72
+  "fade_in": [0, 1.0], "fade_out": [0, 1.5], "caption_words_per_line": [4, 6], "caption_y": 0.72
 }

@@ -1,4 +1,4 @@
-"""Word timings → karaoke caption lines (2–4 words each, in clip time)."""
+"""Word timings → karaoke caption lines (4–6 words each, in clip time)."""
 
 import math
 
@@ -6,6 +6,7 @@ from config import LIMITS
 from models import CaptionLine, Word, WordTiming
 
 MAX_GAP = 0.6
+MERGE_GAP = 0.8  # two short lyric lines sung this close together share one row
 
 
 def _chunks(run: list[WordTiming], hi: int) -> list[list[WordTiming]]:
@@ -23,8 +24,8 @@ def _chunks(run: list[WordTiming], hi: int) -> list[list[WordTiming]]:
 def build_lines(words: list[WordTiming], start: float, end: float) -> list[CaptionLine]:
     """Words fully inside [start, end] (song time), grouped into lines in clip time.
 
-    A new line starts when the lyric line changes or the singer pauses more than 0.6 s.
-    Lyric lines shorter than 2 words stay as they are.
+    A new line starts when the lyric line changes or the singer pauses more than 0.6 s; a row shorter than
+    4 words takes the next lyric line if it is sung within MERGE_GAP and fits in 6. Longer runs split evenly.
     """
     hi = LIMITS["caption_words_per_line"][1]
     inside = sorted((w for w in words if w.start >= start and w.end <= end), key=lambda w: w.start)
@@ -34,8 +35,16 @@ def build_lines(words: list[WordTiming], start: float, end: float) -> list[Capti
             runs[-1].append(w)
         else:
             runs.append([w])
-    lines = []
+    lo = LIMITS["caption_words_per_line"][0]
+    merged: list[list[WordTiming]] = []
     for run in runs:
+        if (merged and len(merged[-1]) < lo and len(merged[-1]) + len(run) <= hi
+                and run[0].start - merged[-1][-1].end <= MERGE_GAP):
+            merged[-1].extend(run)
+        else:
+            merged.append(run)
+    lines = []
+    for run in merged:
         for chunk in _chunks(run, hi):
             lines.append(CaptionLine(
                 id=f"l{len(lines) + 1}",
