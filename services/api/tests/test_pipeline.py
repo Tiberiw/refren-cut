@@ -469,3 +469,107 @@ def test_judge_watches_a_small_copy_of_each_clip(job):
     assert job.status == "done", job.error
     judged = [fs[0] for fs in s.llm.files if fs and fs[0].name.startswith("judge")]
     assert sorted(made) == ["c1", "c2", "c3", "c4"] and len(judged) == 4
+
+
+# ---------- speed: don't wait for proxies, judge while the next clip renders ----------
+
+def _batch_recorder(order: list, seen: list):
+    def batch(llm, items, debug_dir):
+        order.append("analysis")
+        seen.extend(f.name for f, _ in items)
+        return [([Shot(id="", footage=f.name, start=0, end=3, score=0.7, tags=["crowd"])], "gemini") for f, _ in items]
+    return batch
+
+
+def test_gemini_watches_the_footage_before_the_proxies_are_made(paths):
+    import threading
+    jobs.reset()
+    order, seen = [], []
+    analysed = threading.Event()
+    batch = _batch_recorder(order, seen)
+
+    def batch_and_signal(*a):
+        out = batch(*a)
+        analysed.set()
+        return out
+
+    def make_proxy(src, dst):
+        analysed.wait(3)
+        order.append("proxy")
+        Path(dst).parent.mkdir(parents=True, exist_ok=True)
+        Path(dst).write_bytes(b"p")
+        return Path(dst)
+
+    j = _job_with_footage(paths, "early", {"IMG_1.MOV": b"phone" * 900, "a.mp4": b"cam" * 900})
+    pipeline.run_job_sync(j, replace(fake_services(Calls()), make_proxy=make_proxy, make_analysis_copy=None,
+                                     analyse_footage_file=lambda *a, **k: ([], "motion"),
+                                     analyse_footage_batch=batch_and_signal))
+    assert j.status == "done", j.error
+    assert order[0] == "analysis"
+    assert sorted(seen) == ["IMG_1.MOV", "a.mp4"]            # Gemini got the originals' small copies, not proxies
+    assert {s.footage for s in j.shots} == {"IMG_1.mp4", "a.mp4"}  # shots still name the proxies
+    assert sorted(p.name for p in (paths / "out" / "early" / "proxies").iterdir()) == ["IMG_1.mp4", "a.mp4"]
+
+
+def test_a_clip_renders_as_soon_as_its_own_proxies_exist(paths):
+    import threading
+    jobs.reset()
+    rendered = threading.Event()
+    late_made_after_render = []
+
+    def make_proxy(src, dst):
+        if Path(src).name == "late.mp4":
+            late_made_after_render.append(rendered.wait(3))
+        Path(dst).parent.mkdir(parents=True, exist_ok=True)
+        Path(dst).write_bytes(b"p")
+        return Path(dst)
+
+    calls = Calls()
+    base = fake_services(calls)
+
+    def build_project(**kw):
+        p = base.build_project(**kw)
+        shot = p.shots[0].model_copy(update={"footage": "proxies/early.mp4"})
+        return p.model_copy(update={"shots": [shot]})
+
+    def render_clip(project, out_path):
+        assert (paths / "out" / "fast" / "proxies" / "early.mp4").is_file()
+        rendered.set()
+        return base.render_clip(project, out_path)
+
+    j = _job_with_footage(paths, "fast", {"early.mp4": b"e" * 900, "late.mp4": b"l" * 900})
+    pipeline.run_job_sync(j, replace(base, make_proxy=make_proxy, build_project=build_project,
+                                     render_clip=render_clip, make_analysis_copy=None,
+                                     analyse_footage_file=lambda *a, **k: ([], "motion"),
+                                     analyse_footage_batch=_batch_recorder([], [])))
+    assert j.status == "done", j.error
+    assert late_made_after_render == [True]  # late.mp4's proxy didn't hold up the first render
+    assert (paths / "out" / "fast" / "proxies" / "late.mp4").is_file()  # but every proxy exists when the job is done
+
+
+def test_the_judge_works_while_the_next_clip_renders(job):
+    import threading
+    calls = Calls()
+    base = fake_services(calls)
+    c2_rendering = threading.Event()
+    overlapped = []
+
+    class SlowJudge(type(base.llm)):
+        def _raw(self, prompt, schema, files):
+            if files and Path(files[0]).parent.name == "c1":
+                overlapped.append(c2_rendering.wait(3))
+            return super()._raw(prompt, schema, files)
+
+    llm = SlowJudge(base.llm.answers)
+
+    def render_clip(project, out_path):
+        if project.clip_id == "c2":
+            c2_rendering.set()
+        return base.render_clip(project, out_path)
+
+    pipeline.run_job_sync(job, replace(base, llm=llm, render_clip=render_clip))
+    v = jobs.view(job)
+    assert v.status == "done", v.error
+    assert overlapped == [True]
+    assert sorted(c.score for c in v.clips) == [6.0, 7.0, 8.0, 9.0]  # every clip still judged, sorted at the end
+    assert [c.score for c in v.clips] == [9.0, 8.0, 7.0, 6.0]

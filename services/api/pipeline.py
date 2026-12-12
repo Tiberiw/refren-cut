@@ -176,58 +176,89 @@ def _write_json(path: Path, data: Any) -> None:
 SONG_CACHE_VERSION = "allin1-1"
 
 
-def prepare_proxies(s: Services, files: list[Path], proxy_dir: Path) -> tuple[list[Path], int]:
-    """One proxy per footage file, PROXY_WORKERS at a time; reuses out/cache/proxies. Returns (proxies, cache hits).
-    A proxy is named after its footage file, so proxy names map back to the originals."""
-    cache = _cache("proxies")
-    keys = {f: footage_key(f) for f in files}
-    locks = {k: threading.Lock() for k in set(keys.values())}  # identical files: made once, not raced
+class ProxyMaker:
+    """One 1080p proxy per footage file, made in the background (PROXY_WORKERS at a time) while the AI works, and
+    on demand (`ensure`) for the files a clip is about to render. Reuses out/cache/proxies. A proxy is named after
+    its footage file (`<stem>.mp4`), so proxy names map back to the originals."""
 
-    def one(f: Path) -> tuple[Path, bool]:
-        cached = cache / f"{keys[f]}.mp4"
-        with locks[keys[f]]:
-            hit = cached.is_file()
-            if not hit:
-                tmp = cache / f"{cached.stem}.{uuid.uuid4().hex[:8]}.tmp.mp4"
-                s.make_proxy(f, tmp)
+    def __init__(self, s: Services, files: list[Path], proxy_dir: Path):
+        self.s, self.proxy_dir, self.cache = s, proxy_dir, _cache("proxies")
+        self.by_name = {f"{f.stem}.mp4": f for f in files}
+        self.keys = {f: footage_key(f) for f in files}
+        self.locks = {k: threading.Lock() for k in set(self.keys.values())}  # identical files: made once
+        self.hits = 0
+        self._pool: ThreadPoolExecutor | None = None
+        self._futures: list = []
+
+    def ensure(self, name: str) -> Path:
+        """The proxy for proxy name `name`, making it now if needed (waits if another thread is making it)."""
+        f = self.by_name[name]
+        dst = self.proxy_dir / name
+        cached = self.cache / f"{self.keys[f]}.mp4"
+        with self.locks[self.keys[f]]:
+            if dst.is_file():
+                return dst
+            if cached.is_file():
+                self.hits += 1
+            else:
+                tmp = self.cache / f"{cached.stem}.{uuid.uuid4().hex[:8]}.tmp.mp4"
+                self.s.make_proxy(f, tmp)
                 os.replace(tmp, cached)
-        dst = proxy_dir / f"{f.stem}.mp4"
-        link_or_copy(cached, dst)
-        return dst, hit
+            link_or_copy(cached, dst)
+        return dst
 
-    with ThreadPoolExecutor(max_workers=PROXY_WORKERS) as pool:
-        results = list(pool.map(one, files))
-    return [p for p, _ in results], sum(hit for _, hit in results)
+    def start(self) -> None:
+        self._pool = ThreadPoolExecutor(max_workers=PROXY_WORKERS)
+        self._futures = [self._pool.submit(self.ensure, n) for n in self.by_name]
+
+    def wait_all(self) -> list[Path]:
+        """Every proxy (raises the first error). Starts the background work if it isn't running."""
+        if self._pool is None:
+            self.start()
+        paths = [fu.result() for fu in self._futures]
+        self._pool.shutdown(wait=True)
+        return paths
 
 
-def _footage_cached(s: Services, proxies: list[Path], keys: dict[str, str], debug: Path, job: jobs.Job) -> list[Shot]:
+def prepare_proxies(s: Services, files: list[Path], proxy_dir: Path) -> tuple[list[Path], int]:
+    """Every proxy now (blocking). Returns (proxies, cache hits)."""
+    maker = ProxyMaker(s, files, proxy_dir)
+    proxies = maker.wait_all()
+    return proxies, maker.hits
+
+
+def _footage_cached(s: Services, files: dict[str, Path], keys: dict[str, str], debug: Path,
+                    job: jobs.Job) -> list[Shot]:
     """Gemini's shots per file, reused across jobs. Files not cached yet go to Gemini as small copies, BATCH per
     request when the batch call is available. Motion-scan fallbacks aren't cached (Gemini is asked again)."""
     from analysis.footage import BATCH, split_long
 
     cache = _cache("shots")
-    cache_file = {p.name: cache / f"{keys[p.name]}.json" for p in proxies}
+    cache_file = {name: cache / f"{keys[name]}.json" for name in files}
+    name_of = {f: name for name, f in files.items()}
     results: dict[str, list[Shot]] = {}
-    for p in proxies:
-        f = cache_file[p.name]
+    for name in files:
+        f = cache_file[name]
         if f.is_file():
-            results[p.name] = [Shot.model_validate(d).model_copy(update={"footage": p.name})
-                               for d in json.loads(f.read_text(encoding="utf-8"))]
+            results[name] = [Shot.model_validate(d).model_copy(update={"footage": name})
+                             for d in json.loads(f.read_text(encoding="utf-8"))]
     hits = len(results)
-    todo = [p for p in proxies if p.name not in results]
+    todo = [f for name, f in files.items() if name not in results]
 
     def small(p: Path) -> Path | None:
         if s.make_analysis_copy is None:
             return None
         try:
-            return s.make_analysis_copy(p, debug.parent / "analysis_copies" / p.name)
+            return s.make_analysis_copy(p, debug.parent / "analysis_copies" / name_of[p])
         except Exception:  # noqa: BLE001 — Gemini watches the proxy instead
             return None
 
     def keep(p: Path, shots: list[Shot], source: str) -> None:
-        results[p.name] = shots
+        name = name_of[p]  # analysed from the original; the shots name its proxy
+        shots = [sh.model_copy(update={"footage": name}) for sh in shots]
+        results[name] = shots
         if source == "gemini":
-            _write_json(cache_file[p.name], [sh.model_dump(mode="json") for sh in shots])
+            _write_json(cache_file[name], [sh.model_dump(mode="json") for sh in shots])
 
     with ThreadPoolExecutor(max_workers=4) as pool:
         uploads = list(pool.map(small, todo))
@@ -246,8 +277,8 @@ def _footage_cached(s: Services, proxies: list[Path], keys: dict[str, str], debu
             list(pool.map(one, items))
 
     if hits:
-        jobs.log(job, f"Footage analysis for {hits} of {len(proxies)} files from cache")
-    return split_long([sh for p in proxies for sh in results.get(p.name, [])])
+        jobs.log(job, f"Footage analysis for {hits} of {len(files)} files from cache")
+    return split_long([sh for name in files for sh in results.get(name, [])])
 
 
 def run_job_sync(job: jobs.Job, services: Services | None = None) -> None:
@@ -273,15 +304,16 @@ def _run(job: jobs.Job, s: Services) -> None:
     song_src = next(data.glob("song.*"))
     wav = s.prepare_song(song_src, out / "song.wav")
     originals = sorted((data / "footage").iterdir())
-    proxies, hits = prepare_proxies(s, originals, out / "proxies")
+    by_name = {f"{f.stem}.mp4": f for f in originals}  # proxy name → original
+    proxy_maker = ProxyMaker(s, originals, out / "proxies")
+    proxy_maker.start()  # in the background: the AI works from the originals meanwhile
     shots_salt = f"shots|{_prompt_version('footage')}"
-    shot_keys = {f"{f.stem}.mp4": fingerprint(f, shots_salt) for f in originals}
+    shot_keys = {name: fingerprint(f, shots_salt) for name, f in by_name.items()}
     song_key = fingerprint(song_src, SONG_CACHE_VERSION)
     vocals_key = fingerprint(song_src, "vocals")
     words_key = hashlib.sha1(f"{vocals_key}|{lyrics_text}".encode("utf-8")).hexdigest()[:20]
-    durations = {p.name: s.probe_duration(p) for p in proxies}
-    jobs.log(job, f"Prepared {len(proxies)} footage file{'s' if len(proxies) != 1 else ''}"
-                  + (f" ({hits} from cache)" if hits else ""))
+    durations = {name: s.probe_duration(f) for name, f in by_name.items()}
+    jobs.log(job, f"Preparing {len(originals)} footage file{'s' if len(originals) != 1 else ''}")
 
     # ---- analyse in parallel ----
     def song_task():
@@ -333,13 +365,13 @@ def _run(job: jobs.Job, s: Services) -> None:
         jobs.set_step(job, "footage", "active")
         jobs.log(job, "Watching the footage")
         if s.analyse_footage_file is None:
-            shots = s.analyse_footage(s.llm, proxies, debug, workers=4)
+            shots = s.analyse_footage(s.llm, proxy_maker.wait_all(), debug, workers=4)
         else:
-            shots = _footage_cached(s, proxies, shot_keys, debug, job)
+            shots = _footage_cached(s, by_name, shot_keys, debug, job)
 
         def thumb(shot: Shot) -> None:
             try:
-                s.thumbnail(out / "proxies" / shot.footage, (shot.start + shot.end) / 2,
+                s.thumbnail(by_name[shot.footage], (shot.start + shot.end) / 2,
                             out / "thumbs" / f"{shot.id}.jpg")
             except Exception:
                 pass
@@ -394,6 +426,23 @@ def _run(job: jobs.Job, s: Services) -> None:
     # ---- build, render, judge each clip ----
     job.status = "rendering"
     jobs.set_step(job, "render", "active")
+    judging = ThreadPoolExecutor(max_workers=1)  # judges clip N while clip N+1 renders
+    verdicts = []
+
+    def judge(i: int, cid: str, cdir: Path, project: Project, fallback: str) -> None:
+        clip = job.clips[cid]
+        jobs.set_step(job, "judge", "active")
+        watch = cdir / "clip.mp4"
+        if s.make_judge_copy is not None:
+            try:
+                watch = s.make_judge_copy(cdir / "clip.mp4", cdir / "judge.mp4")
+            except Exception:  # noqa: BLE001 — the judge watches the full clip instead
+                watch = cdir / "clip.mp4"
+        score, reason = judge_clip(s.llm, watch, _facts(project), debug, clip_id=cid, fallback_reason=fallback)
+        clip.score, clip.reason = score, reason
+        jobs.log(job, f"Scored clip {i + 1}: {score:.1f}/10" if score is not None else
+                 f"Could not score clip {i + 1}")
+
     for i, p in enumerate(plans.clips):
         cid = f"c{i + 1}"
         clip = job.clips[cid]
@@ -409,6 +458,9 @@ def _run(job: jobs.Job, s: Services) -> None:
             text = project.model_dump_json(indent=1)
             (cdir / "project.v0.json").write_text(text, encoding="utf-8")
             (cdir / "project.json").write_text(text, encoding="utf-8")
+            for name in sorted({Path(sh.footage).name for sh in project.shots}):
+                if name in by_name:
+                    proxy_maker.ensure(name)  # only this clip's footage; the rest keeps coming in the background
             s.render_clip(project, cdir / "clip.mp4")
         except Exception as e:
             clip.status = "failed"
@@ -418,20 +470,12 @@ def _run(job: jobs.Job, s: Services) -> None:
         clip.length = project.length
         clip.video_url = _url(job.id, f"{cid}/clip.mp4?v={project.version}")
         jobs.log(job, f"Rendered clip {i + 1}")
-
-        jobs.set_step(job, "judge", "active")
-        watch = cdir / "clip.mp4"
-        if s.make_judge_copy is not None:
-            try:
-                watch = s.make_judge_copy(cdir / "clip.mp4", cdir / "judge.mp4")
-            except Exception:  # noqa: BLE001 — the judge watches the full clip instead
-                watch = cdir / "clip.mp4"
-        score, reason = judge_clip(s.llm, watch, _facts(project), debug, clip_id=cid,
-                                   fallback_reason=p.reason)
-        clip.score, clip.reason = score, reason
-        jobs.log(job, f"Scored clip {i + 1}: {score:.1f}/10" if score is not None else
-                 f"Could not score clip {i + 1}")
+        verdicts.append(judging.submit(judge, i, cid, cdir, project, p.reason))
     jobs.set_step(job, "render", "done")
+    for v in verdicts:
+        v.result()
+    judging.shutdown(wait=True)
+    proxy_maker.wait_all()  # the editor can swap in any shot
 
     if not any(c.status == "ready" for c in job.clips.values()):
         raise RuntimeError("No clip could be rendered")
