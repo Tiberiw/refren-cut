@@ -1,14 +1,15 @@
 "use client";
 
-import { useParams, useSearchParams } from "next/navigation";
+import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useState } from "react";
 import { EditorHeader } from "@/components/editor/EditorHeader";
 import { Inspector } from "@/components/editor/Inspector";
 import { Stage } from "@/components/editor/Stage";
 import { Timeline } from "@/components/editor/Timeline";
-import { RAIL, ToolRail } from "@/components/editor/ToolRail";
+import { ToolRail } from "@/components/editor/ToolRail";
+import { Drawer, SelectionInspector } from "@/components/editor/Drawer";
 import { orderClips } from "@/components/job/ResultsGrid";
-import { downloadUrl, getJob, type JobView } from "@/lib/api";
+import { ApiError, downloadUrl, getJob, type JobView, makeVariant } from "@/lib/api";
 import { editorStore, useEditor } from "@/lib/editor-store";
 import { fakeJobAt } from "@/lib/fake-job";
 import { fakeProject } from "@/lib/fake-project";
@@ -26,9 +27,19 @@ function EditorPage() {
   const fake = useSearchParams().get("fake") === "1";
   const project = useEditor((s) => s.project);
   const error = useEditor((s) => s.error);
-  const tool = useEditor((s) => s.tool);
   const [job, setJob] = useState<JobView | null>(null);
   const [exporting, setExporting] = useState(false);
+  const router = useRouter();
+  const resultsHref = `/jobs/${id}${fake ? "?fake=1" : ""}`;
+
+  async function onVariant() {
+    try {
+      await makeVariant(id, clip);
+      router.push(resultsHref);
+    } catch (e) {
+      editorStore.setState({ error: e instanceof ApiError ? e.message : "Couldn't make another version." });
+    }
+  }
 
   useEffect(() => {
     usePlayhead.setState({ t: 0, playing: false });
@@ -92,17 +103,16 @@ function EditorPage() {
   }
 
   const rank = job ? orderClips(job).find((x) => x.clip.clip_id === clip)?.rank ?? null : null;
-  const toolLabel = RAIL.find((r) => r.id === tool)?.label ?? "";
 
   return (
     <div className="flex h-screen flex-col overflow-hidden">
-      <EditorHeader clipNumber={rank} backHref={`/jobs/${id}${fake ? "?fake=1" : ""}`} onExport={onExport}
-                    exporting={exporting} />
+      <EditorHeader clipNumber={rank} backHref={resultsHref} onExport={onExport} exporting={exporting}
+                    onVariant={onVariant} />
       {error && <p role="alert" className="border-b border-subtle bg-panel px-4 py-2 text-xs text-primary">{error}</p>}
       <div className="flex min-h-0 flex-1">
-        <ToolRail drawer={<p className="text-xs text-muted">{toolLabel}</p>} />
+        <ToolRail drawer={<Drawer job={job} />} />
         {project ? <Stage /> : <div className="grid flex-1 place-items-center bg-void text-sm text-muted">Loading…</div>}
-        <Inspector />
+        <Inspector>{project && <SelectionInspector />}</Inspector>
       </div>
       <Timeline song={job?.song ?? null} />
     </div>

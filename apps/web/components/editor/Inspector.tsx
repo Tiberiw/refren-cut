@@ -11,7 +11,7 @@ export function Inspector({ children }: { children?: ReactNode }) {
       <h2 className="text-[11px] font-semibold uppercase tracking-wider text-muted">
         {selection.kind ? `${selection.kind} · ${selection.id}` : "Inspector"}
       </h2>
-      {children ?? (
+      {selection.kind ? children : (
         <p className="text-xs text-muted">Select a shot, caption line or effect on the timeline to edit it.</p>
       )}
     </aside>
