@@ -73,6 +73,7 @@ describe("phraseOpacity", () => {
   it("over footage the old phrase disappears fast (no ghost text); on black it fades softly", async () => {
     const { phraseOpacity } = await import("./lyrics");
     expect(phraseOpacity(1, 0.3, false)).toBeLessThan(0.3); // over footage
+    expect(phraseOpacity(1, 0.2, false)).toBeLessThan(0.2); // gone within ~0.1 s: never under the new line
     expect(phraseOpacity(1, 0.3, true)).toBeGreaterThan(0.4); // on black: visible motion
     expect(phraseOpacity(1, 0, false)).toBe(1);
   });

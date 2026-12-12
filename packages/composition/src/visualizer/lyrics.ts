@@ -88,7 +88,8 @@ export function livePhrases(phrases: Phrase[], t: number): LivePhrase[] {
 /** Opacity of a live phrase. On a dark visualizer the old phrase fades softly as it moves up (live motion);
  *  over footage it disappears fast, or it reads as ghost text under the new line. */
 export function phraseOpacity(enter: number, exit: number, onDark: boolean): number {
-  return Math.min(enter, 1 - exit) ** (onDark ? 1.5 : 1) * (onDark ? 1 : (1 - exit) ** 3);
+  if (onDark) return Math.min(enter, 1 - exit) ** 1.5;
+  return Math.min(enter, Math.max(0, 1 - exit * 3) ** 2);
 }
 
 /** Beat pop strength at t: 1 on a beat, fading to 0 over PULSE_S; downbeats full, other beats 0.6. */
