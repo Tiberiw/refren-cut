@@ -131,7 +131,7 @@ def _format_rule(win: list[VideoEdit], rest: list[VideoEdit]) -> TrendRule | Non
         return None
     fmt, n = Counter(e.format for e in win).most_common(1)[0]
     share_w, share_o = n / len(win), sum(e.format == fmt for e in rest) / len(rest)
-    if share_w < 0.4 or share_w - share_o < PROPORTION_GAP:
+    if fmt == "other" or share_w < 0.4 or share_w - share_o < PROPORTION_GAP:
         return None
     return TrendRule(text=f"Format: {fmt.replace('_', ' ')}", winners=_fmt(share_w, True), others=_fmt(share_o, True))
 

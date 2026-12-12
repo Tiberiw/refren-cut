@@ -303,3 +303,10 @@ def test_trend_match_drops_with_each_difference():
 def test_trend_match_without_a_profile_is_none():
     ours = Measures(duration=20.0, cuts=40, cuts_per_s=2.0)
     assert benchmark.trend_match(ours, {}) is None
+
+
+def test_no_format_rule_for_other():
+    vids, edits = _scan()
+    edits = {k: e.model_copy(update={"format": "other" if i < 4 else "story"}) for i, (k, e) in enumerate(edits.items())}
+    b = benchmark.distil("q", "RO", vids, edits, cover)
+    assert not any(r.text.startswith("Format") for r in b.rules)
