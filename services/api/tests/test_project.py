@@ -522,26 +522,6 @@ def test_no_footage_builds_a_visualizer(song):
     assert p.captions  # the lyrics are the picture
 
 
-def test_the_4_visualizer_drafts_get_4_different_styles(song):
-    styles = [build(song, [], durs={}, seed=s).visual.style for s in (1, 2, 3, 4)]
-    assert len(set(styles)) == 4 and "F" not in styles  # F has no reference yet
-
-
-def test_drafts_take_turns_through_the_chosen_styles(song):
-    from models import ClipPlan
-    plan = ClipPlan(why="w", part="chorus", start=48.32, length=30, style="normal", prefer_tags=[], reason="r",
-                    tiktok_caption="c")
-
-    def b(seed):
-        return build_project(job_id="j1", clip_id="c1", plan=plan, song=song, words=_words(), shots=[],
-                             footage_durations={}, vocal_peaks=[], caption_style=None, pack="punch", look="punchy",
-                             seed=seed, ai_pick=False, colors={}, hats=[], visual_styles=["B", "D"],
-                             symbol_placement="beside")
-    vis = [b(s).visual for s in (1, 2, 3, 4)]
-    assert [v.style for v in vis] == ["B", "D", "B", "D"]
-    assert all(v.placement == "beside" for v in vis)
-
-
 # ---------- slow collage / lyric overlay (tasks/visualizer.md) ----------
 
 def _few(n_files: int, seconds: float) -> tuple[list[Shot], dict]:
@@ -625,3 +605,19 @@ def test_collage_order_changes_every_pass(song):
     passes = [files[i:i + 4] for i in range(0, len(files) - len(files) % 4, 4)]
     assert len(passes) >= 2 and passes[0] != passes[1]
     assert all(a != b for a, b in zip(files, files[1:]))
+
+
+# ---------- generated visualizer variants (docs/superpowers/specs/2026-12-13-visualizer-variants-design.md) ----------
+
+def test_the_4_generated_drafts_are_spread_across_the_tree(song):
+    vis = [build(song, [], durs={}, seed=s).visual for s in (1, 2, 3, 4)]
+    assert {v.typography for v in vis} == {"serif", "caps"}
+    assert {v.object for v in vis} == {"colour", "mono", "cd"}
+    assert {v.weather for v in vis} == {"rain", "dust"}
+    assert len({(v.typography, v.object, v.weather) for v in vis}) == 4
+    assert {v.crimson for v in vis} == {True, False} and {v.grain for v in vis} == {True, False}
+
+
+def test_footage_modes_keep_their_lyric_styles(song, shots):
+    p = build(song, shots)
+    assert p.visual.mode == "overlay" and p.visual.typography is None and p.visual.object is None

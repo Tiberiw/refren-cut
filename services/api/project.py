@@ -699,10 +699,30 @@ def _collage(song: SongAnalysis, s: float, e: float, length: float, shots: list[
     return out
 
 
+# The generated visualizer's tree: typography × object × weather. The first four are the 4 drafts, spread so they
+# differ as much as possible; later drafts (variants) continue through the rest.
+VARIANTS: list[tuple[str, str, str]] = [
+    ("serif", "colour", "rain"), ("caps", "mono", "dust"), ("serif", "cd", "dust"), ("caps", "colour", "rain"),
+    ("serif", "mono", "rain"), ("caps", "cd", "rain"), ("serif", "colour", "dust"), ("caps", "mono", "rain"),
+    ("serif", "cd", "rain"), ("caps", "colour", "dust"), ("serif", "mono", "dust"), ("caps", "cd", "dust"),
+]
+EXTRAS: list[tuple[bool, bool]] = [(False, False), (False, True), (True, False), (True, True)]  # (crimson, grain)
+
+
+def _variant(seed: int, placement: str | None) -> Visual:
+    i = (seed - 1) % len(VARIANTS)
+    typography, obj, weather = VARIANTS[i]
+    crimson, grain = EXTRAS[(seed - 1) % len(EXTRAS)]
+    return Visual(style="A", mode="visualizer", rain=0.85 if weather == "rain" else 0.0, placement=placement,
+                  typography=typography, object=obj, weather=weather, crimson=crimson, grain=grain)
+
+
 def _visual(seed: int, picked: list[str] | None = None, placement: str | None = None,
             mode: str = "visualizer") -> Visual:
-    """No footage: a music-visualizer reel. The drafts take turns through the user's picked styles, or through
-    every ready style (A, B, C, D for the 4 drafts)."""
+    """A visualizer reel. The generated 16:9 visualizer is a point in the tree of choices (_variant); the 9:16
+    footage modes take turns through the picked styles, or every ready style."""
+    if mode == "visualizer":
+        return _variant(seed, placement)
     styles = [x for x in (picked or []) if x in VISUAL_RAIN] or list(VISUAL_RAIN)
     style = styles[(seed - 1) % len(styles)]
     return Visual(style=style, mode=mode, rain=VISUAL_RAIN[style] if mode == "visualizer" else 0.0,

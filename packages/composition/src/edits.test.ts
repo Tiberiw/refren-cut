@@ -222,3 +222,24 @@ describe("setVisual (music visualizer)", () => {
     expect(setVisual(p, { style: "B" })).toEqual(p);
   });
 });
+
+describe("setVisual on a generated 16:9 visualizer (tree of choices)", () => {
+  const gen = () => {
+    const p = base();
+    p.width = 1920; p.height = 1080; p.shots = [];
+    p.visual = { style: "A", mode: "visualizer", rain: 0.85, symbol: "symbol.png", typography: "serif", object: "colour",
+                 weather: "rain", crimson: false, grain: false, accent: "#C9A070" };
+    return p;
+  };
+  it("changes typography, object, weather and the extras", () => {
+    let p = setVisual(gen(), { typography: "caps" });
+    p = setVisual(p, { object: "cd" });
+    p = setVisual(p, { weather: "dust" });
+    p = setVisual(p, { crimson: true, grain: true });
+    expect(p.visual).toMatchObject({ typography: "caps", object: "cd", weather: "dust", crimson: true, grain: true });
+  });
+  it("rain follows the weather", () => {
+    expect(setVisual(gen(), { weather: "dust" }).visual!.rain).toBe(0);
+    expect(setVisual(setVisual(gen(), { weather: "dust" }), { weather: "rain" }).visual!.rain).toBeGreaterThan(0.5);
+  });
+});

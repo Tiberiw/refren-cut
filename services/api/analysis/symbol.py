@@ -58,6 +58,29 @@ def choose_symbol(llm: Llm, lyrics: str, debug_dir: Path) -> SymbolChoice:
     return llm.generate_json(tag="symbol", prompt=prompt, schema=SymbolChoice, debug_dir=debug_dir)
 
 
+def accent_color(path: Path) -> str:
+    """The impact-word colour for a generated image: its most vivid colour, lightened until it reads on a dark
+    background. A grey image gives off-white."""
+    import numpy as np
+
+    raw = subprocess.run(["ffmpeg", "-v", "error", "-i", str(path), "-vf", "scale=64:36", "-f", "rawvideo",
+                          "-pix_fmt", "rgb24", "-"], capture_output=True, check=True).stdout
+    px = np.frombuffer(raw, dtype=np.uint8).reshape(-1, 3).astype(float) / 255.0
+    mx, mn = px.max(axis=1), px.min(axis=1)
+    sat = np.where(mx > 0, (mx - mn) / np.maximum(mx, 1e-6), 0.0)
+    score = sat * mx
+    keep = (sat > 0.25) & (mx > 0.25)
+    if not keep.any():
+        return "#F2F2F2"
+    top = px[keep][np.argsort(score[keep])[-max(1, keep.sum() // 10):]]
+    c = top.mean(axis=0)
+    for _ in range(20):  # lighten towards white until it reads (luma >= ~150/255)
+        if 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2] >= 0.6:
+            break
+        c = c + (1 - c) * 0.15
+    return "#" + "".join(f"{int(round(v * 255)):02X}" for v in c)
+
+
 def to_1920x1080(path: Path) -> Path:
     """Scale and centre-crop an image to exactly 1920x1080 (the model answers ~16:9, e.g. 1376x768), as PNG."""
     tmp = path.with_suffix(".tmp.png")
@@ -119,6 +142,11 @@ def make_symbol(llm: Llm, lyrics: str, out_dir: Path, debug_dir: Path, *,
             meta = {**choice.model_dump(), "image_model": config.GEMINI_IMAGE_MODEL}
             cached_meta.write_text(json.dumps(meta, ensure_ascii=False, indent=1), encoding="utf-8")
         out_dir.mkdir(parents=True, exist_ok=True)
+        if "accent" not in meta:
+            try:
+                meta = {**meta, "accent": accent_color(cached_img)}
+            except Exception as e:  # noqa: BLE001 - no accent colour: the lyrics stay off-white
+                log.warning("No accent colour: %s", e)
         shutil.copyfile(cached_img, out_dir / "symbol.png")
         if cached_art.is_file():
             shutil.copyfile(cached_art, out_dir / "artwork.png")

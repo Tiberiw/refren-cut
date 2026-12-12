@@ -175,55 +175,6 @@ describe("Load demo", () => {
   });
 });
 
-describe("Visualizer picker (no footage)", () => {
-  beforeEach(() => {
-    vi.mocked(api.createJob).mockReset();
-    vi.mocked(api.createJob).mockResolvedValue({ job_id: "v1" });
-  });
-
-  async function noFootage() {
-    const onCreated = await setup();
-    drop("drop-song", [song]);
-    fireEvent.change(screen.getByLabelText("Lyrics"), { target: { value: "la la" } });
-    return onCreated;
-  }
-
-  it("shows the styles only when there is no footage, F disabled as pending", async () => {
-    await noFootage();
-    const group = screen.getByRole("group", { name: "Visualizer styles" });
-    for (const id of ["A", "B", "C", "D", "E"])
-      expect(within(group).getByRole("button", { name: new RegExp(`^${id}\\b`) })).toHaveProperty("disabled", false);
-    const f = within(group).getByRole("button", { name: /^F\b/ });
-    expect(f).toHaveProperty("disabled", true);
-    expect(f.textContent).toMatch(/Reference pending/);
-    drop("drop-footage", [clip]);
-    expect(screen.queryByRole("group", { name: "Visualizer styles" })).toBeNull();
-  });
-
-  it("starts with one style per draft (A-D) and sends the picks with the job", async () => {
-    await noFootage();
-    const group = screen.getByRole("group", { name: "Visualizer styles" });
-    const pressed = () => within(group).getAllByRole("button").filter((b) => b.getAttribute("aria-pressed") === "true")
-      .map((b) => b.textContent![0]);
-    expect(pressed()).toEqual(["A", "B", "C", "D"]);
-    fireEvent.click(within(group).getByRole("button", { name: /^D\b/ }));
-    fireEvent.click(within(group).getByRole("button", { name: /^E\b/ }));
-    fireEvent.click(screen.getByRole("button", { name: "Beside" }));
-    await act(async () => fireEvent.click(screen.getByRole("button", { name: /Generate/ })));
-    const form = vi.mocked(api.createJob).mock.calls[0][0];
-    expect(form.visualStyles).toEqual(["A", "B", "C", "E"]);
-    expect(form.symbolPlacement).toBe("beside");
-  });
-
-  it("never lets the selection become empty", async () => {
-    await noFootage();
-    const group = screen.getByRole("group", { name: "Visualizer styles" });
-    for (const id of ["A", "B", "C", "D"]) fireEvent.click(within(group).getByRole("button", { name: new RegExp(`^${id}\\b`) }));
-    expect(within(group).getAllByRole("button").filter((b) => b.getAttribute("aria-pressed") === "true")).toHaveLength(1);
-  });
-});
-
-
 describe("Footage length rules", () => {
   beforeEach(() => {
     clipSeconds = 60;
@@ -239,14 +190,14 @@ describe("Footage length rules", () => {
     await act(async () => drop("drop-footage", [clip]));
   }
 
-  it("under 20 s warns and offers the 16:9 visualizer styles", async () => {
+  it("under 20 s warns that Generate makes a 16:9 visualizer (the 4 drafts are spread automatically)", async () => {
     await withClip(12);
     expect(await screen.findByText(/Less than 20 s of footage/)).toBeTruthy();
     expect(screen.getByText(/16:9/)).toBeTruthy();
-    expect(screen.getByRole("group", { name: "Visualizer styles" })).toBeTruthy();
+    expect(screen.queryByRole("group", { name: "Visualizer styles" })).toBeNull();
     expect(screen.getByRole("button", { name: /Generate/ })).toHaveProperty("disabled", false);
     await act(async () => fireEvent.click(screen.getByRole("button", { name: /Generate/ })));
-    expect(vi.mocked(api.createJob).mock.calls[0][0].visualStyles).toBeTruthy();
+    expect(vi.mocked(api.createJob).mock.calls[0][0].visualStyles).toBeUndefined();
   });
 
   it("20-40 s says it will make a slow collage, no style picker", async () => {

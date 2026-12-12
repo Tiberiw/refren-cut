@@ -11,9 +11,7 @@ import { Pill } from "@/components/ds/Pill";
 import { DEFAULT_CAPTION_STYLE } from "@/lib/captionPresets";
 import { useFontFaces } from "@/lib/useFontFaces";
 import { CaptionStylePanel } from "./CaptionStylePanel";
-import { VisualizerPicker } from "./VisualizerPicker";
 import { readDuration } from "@/lib/media";
-import { DEFAULT_VISUAL_STYLES } from "./visualizerDefaults";
 import { MiniWaveform } from "./MiniWaveform";
 
 function objectUrl(f: File): string | undefined {
@@ -56,7 +54,6 @@ export function NewJobForm({ onCreated }: { onCreated: (jobId: string) => void }
   const [song, setSong] = useState<File | string | null>(null); // string = a library/songs name
   const [lyrics, setLyrics] = useState("");
   const [footage, setFootage] = useState<(File | string)[]>([]); // string = a library/footage name
-  const [visualStyles, setVisualStyles] = useState<string[]>(DEFAULT_VISUAL_STYLES);
   // footage length decides what Generate makes: under 20 s a 16:9 visualizer, 20-40 s a slow collage
   const [seconds, setSeconds] = useState<Record<string, number>>({});
   const keyOf = (f: File | string) => (typeof f === "string" ? `lib:${f}` : `file:${f.name}:${f.size}`);
@@ -70,8 +67,6 @@ export function NewJobForm({ onCreated }: { onCreated: (jobId: string) => void }
   const known = footage.every((f) => keyOf(f) in seconds);
   const total = footage.reduce((n, f) => n + (seconds[keyOf(f)] ?? 0), 0);
   const band = footage.length === 0 ? "none" : !known ? "unknown" : total < 20 ? "short" : total < 40 ? "collage" : "edit";
-  const visualizer = band === "none" || band === "short";
-  const [placement, setPlacement] = useState<"auto" | "beside" | "behind">("auto");
   const [clipLength, setClipLength] = useState(30);
   const [style, setStyle] = useState<CaptionStyle>(DEFAULT_CAPTION_STYLE);
   const [busy, setBusy] = useState(false);
@@ -125,7 +120,6 @@ export function NewJobForm({ onCreated }: { onCreated: (jobId: string) => void }
     try {
       const { job_id } = await createJob({
         song, lyrics, footage, clipLength, captionStyle: style,
-        ...(visualizer ? { visualStyles, symbolPlacement: placement } : {}),
       });
       onCreated(job_id);
     } catch (e) {
@@ -214,12 +208,6 @@ export function NewJobForm({ onCreated }: { onCreated: (jobId: string) => void }
             <p className="text-xs text-muted">
               {Math.round(total)} s of footage: Generate will make a slow collage with your clips behind the lyrics.
             </p>
-          )}
-          {visualizer && song && (
-            <Field label="Visualizer">
-              <VisualizerPicker styles={visualStyles} onStyles={setVisualStyles} placement={placement}
-                                onPlacement={setPlacement} />
-            </Field>
           )}
           <Field label="Clip length">
             <Slider label="Clip length" value={clipLength} min={20} max={40} step={1} onChange={setClipLength}

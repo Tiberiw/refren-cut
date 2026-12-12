@@ -11,6 +11,7 @@ import { accentColor, fitSize } from "./fit";
 import { defaultPlacement, lyricZoneFor, symbolBox, symbolMotion, type Placement } from "./symbol";
 import { Grain, MonoBackdrop, ObjectLayer, Streaks, Wash } from "./LayerViews";
 import { LyricColumn } from "./LyricColumn";
+import { GlassScene } from "./GlassScene";
 import { blockState, buildBlocks } from "./reveal";
 
 const POP_S = 0.25; // an impact word pops for this long after it is sung
@@ -238,6 +239,8 @@ export const Visualizer: React.FC<{ project: Project; fontBase: string; assetBas
   const beatIndex = beats.filter((b) => b <= t).length;
   const rain = project.visual?.rain ?? style.rain;
   const L = style.layers;
+  if (width > height && project.visual?.object)
+    return <GlassScene project={project} fontBase={fontBase} assetBase={assetBase} />;
   if (width > height) return <Scene16x9 project={project} style={style} t={t} pulse={pulse} assetBase={assetBase} />;
   const symbol = project.visual?.symbol ?? null;
   const symbolUrl = symbol ? `${assetBase}/${symbol}` : null;

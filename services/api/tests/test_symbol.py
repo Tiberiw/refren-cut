@@ -89,3 +89,22 @@ def test_generated_images_are_exactly_1920x1080(tmp_path):
     probe = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "stream=width,height", "-of", "csv=p=0",
                             str(out)], capture_output=True, text=True, check=True).stdout.strip()
     assert probe == "1920,1080"
+
+
+def test_accent_colour_is_the_images_vivid_colour_made_readable(tmp_path):
+    import subprocess
+    src = tmp_path / "scene.png"  # a dark frame with a deep pink object on the right
+    subprocess.run(["ffmpeg", "-y", "-v", "error", "-f", "lavfi", "-i", "color=c=0x101014:s=320x180",
+                    "-vf", "drawbox=x=220:y=60:w=60:h=60:color=0xB0306A:t=fill", "-frames:v", "1", str(src)], check=True)
+    hexc = sym.accent_color(src)
+    r, g, b = (int(hexc[i:i + 2], 16) for i in (1, 3, 5))
+    assert r > g and r > b  # pink, not the dark background
+    assert 0.2126 * r + 0.7152 * g + 0.0722 * b >= 140  # light enough to read on dark
+
+
+def test_accent_colour_of_a_grey_image_falls_back_to_off_white(tmp_path):
+    import subprocess
+    src = tmp_path / "grey.png"
+    subprocess.run(["ffmpeg", "-y", "-v", "error", "-f", "lavfi", "-i", "color=c=gray:s=160x90", "-frames:v", "1",
+                    str(src)], check=True)
+    assert sym.accent_color(src) == "#F2F2F2"

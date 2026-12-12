@@ -5,6 +5,7 @@ import type { VisualStyle } from "@composition/types";
 import { STYLES } from "@composition/visualizer/styles";
 import { Pill } from "@/components/ds/Pill";
 import { Slider } from "@/components/ds/Slider";
+import { Toggle } from "@/components/ds/Toggle";
 import { useEditor } from "@/lib/editor-store";
 import { PanelSection } from "../panel";
 
@@ -15,6 +16,7 @@ export function VisualDrawer() {
   const apply = useEditor((s) => s.apply);
   const visual = project?.visual;
   if (!project || !visual) return null;
+  if (visual.object) return <TreeControls />; // the generated 16:9 visualizer: a tree of choices, not A-F styles
   const styles = Object.values(STYLES);
   const layers = STYLES[visual.style].layers;
   // how the chosen style uses the symbol: placed freely, or built into the style
@@ -59,6 +61,41 @@ export function VisualDrawer() {
                 onChange={(v) => apply((p) => setVisual(p, { rain: v }))} format={(v) => `${Math.round(v * 100)}%`} showValue />
       </PanelSection>
       </>)}
+    </div>
+  );
+}
+
+const TREE = [
+  { key: "typography", title: "Typography", options: [["serif", "Serif"], ["caps", "Caps"]] },
+  { key: "object", title: "Object", options: [["colour", "Colour image"], ["mono", "Black & white"], ["cd", "CD case"]] },
+  { key: "weather", title: "Weather", options: [["rain", "Rain"], ["dust", "Dust"]] },
+] as const;
+
+/** The generated 16:9 visualizer: typography × object × weather, plus the crimson and grain extras. */
+function TreeControls() {
+  const visual = useEditor((s) => s.project?.visual);
+  const apply = useEditor((s) => s.apply);
+  if (!visual) return null;
+  return (
+    <div className="flex flex-col gap-5">
+      {TREE.map((c) => (
+        <PanelSection key={c.key} title={c.title}>
+          <div className="flex flex-wrap gap-1.5">
+            {c.options.map(([value, label]) => (
+              <Pill key={value} active={visual[c.key] === value}
+                    onClick={() => apply((p) => setVisual(p, { [c.key]: value } as Parameters<typeof setVisual>[1]))}>
+                {label}
+              </Pill>
+            ))}
+          </div>
+        </PanelSection>
+      ))}
+      <PanelSection title="Extras">
+        <div className="flex flex-col gap-2">
+          <Toggle on={!!visual.crimson} onChange={(on) => apply((p) => setVisual(p, { crimson: on }))} label="Crimson opening" showLabel />
+          <Toggle on={!!visual.grain} onChange={(on) => apply((p) => setVisual(p, { grain: on }))} label="Film grain" showLabel />
+        </div>
+      </PanelSection>
     </div>
   );
 }

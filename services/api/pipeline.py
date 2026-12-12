@@ -485,6 +485,7 @@ def _run(job: jobs.Job, s: Services) -> None:
             if symbol_meta and project.visual is not None:
                 project.visual.symbol = "symbol.png"
                 project.visual.artwork = symbol_meta.get("artwork")
+                project.visual.accent = symbol_meta.get("accent")
             clip.width, clip.height = project.width, project.height
             cdir = out / cid
             cdir.mkdir(parents=True, exist_ok=True)

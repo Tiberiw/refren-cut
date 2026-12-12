@@ -134,6 +134,14 @@ class Visual(BaseModel):
     symbol: str | None = None  # lyric-derived object image, relative to out/<job>/ (e.g. "symbol.png")
     placement: Literal["beside", "behind"] | None = None  # missing: by aspect ratio (composition)
     artwork: str | None = None  # generated CD/cover artwork from the lyrics, relative to out/<job>/
+    # the generated 16:9 visualizer's tree of choices (docs/superpowers/specs/2026-12-13-visualizer-variants-design.md);
+    # None on the 9:16 footage modes, which keep `style`
+    typography: Literal["serif", "caps"] | None = None
+    object: Literal["colour", "mono", "cd"] | None = None
+    weather: Literal["rain", "dust"] | None = None
+    crimson: bool = False  # opening crimson wash
+    grain: bool = False  # film grain
+    accent: str | None = None  # impact-word colour picked from the generated image
 
 
 class Project(BaseModel):

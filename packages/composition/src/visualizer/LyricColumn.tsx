@@ -7,7 +7,8 @@ import { fontEntry } from "../fonts";
 import type { Project } from "../types";
 import { accentColor, fitSize } from "./fit";
 import { impactWords } from "./lyrics";
-import { blockState, buildBlocks, revealChars } from "./reveal";
+import { blockState, buildBlocks } from "./reveal";
+import { fragmentAlpha, fragmentStarts, TRAVEL } from "./glass";
 import type { StylePreset } from "./styles";
 
 const COLUMN_SCALE = 1.0; // calmer than the 9:16 lyrics: the lyrics lead, they don't shout
@@ -55,15 +56,25 @@ export const LyricColumn: React.FC<{ project: Project; style: StylePreset; t: nu
                 {line.map((w, j) => {
                   const isImpact = !b.adlib && impact[wi++];
                   const chars = Array.from(w.w);
-                  const shown = revealChars(w, t);
+                  const frags = fragmentStarts(w);
                   const colour = isImpact ? accent : style.sung;
                   const glow = isImpact && style.glow ? `0 0 ${style.glow * k}px ${accent}` : undefined;
                   const font = isImpact && style.impactFont !== style.font ? style.impactFont : style.font;
                   return (
                     <span key={j} style={{ fontFamily: `"${font}"`, color: colour, textShadow: glow,
                                            textTransform: font !== style.font ? "none" : undefined }}>
-                      {chars.slice(0, shown).join("")}
-                      <span style={{ color: "transparent", textShadow: "none" }}>{chars.slice(shown).join("")}</span>
+                      {frags.map((f, fi) => {
+                        // every fragment fades in fast and slides a few pixels into place; not yet sung = laid out
+                        // but invisible, so nothing reflows
+                        const from = fi === 0 ? 0 : frags[fi - 1].chars;
+                        const a = fragmentAlpha(t, f.at);
+                        return (
+                          <span key={fi} style={{ display: "inline-block", opacity: a,
+                                                  transform: `translateY(${(1 - a) * TRAVEL * height}px)` }}>
+                            {chars.slice(from, f.chars).join("")}
+                          </span>
+                        );
+                      })}
                       {j < line.length - 1 ? " " : ""}
                     </span>
                   );
