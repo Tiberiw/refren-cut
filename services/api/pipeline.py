@@ -448,7 +448,7 @@ def _run(job: jobs.Job, s: Services) -> None:
     if generated and s.make_symbol is not None:
         symbol_meta = s.make_symbol(s.llm, lyrics_text, out, debug)
         if symbol_meta:
-            jobs.log(job, f"Chosen symbol: {symbol_meta['symbol']}. {symbol_meta.get('mapping', '')}".strip())
+            jobs.log(job, f"Chosen symbol: {symbol_meta['symbol'].rstrip('.')}. {symbol_meta.get('mapping', '')}".strip())
 
     # ---- build, render, judge each clip ----
     job.status = "rendering"
