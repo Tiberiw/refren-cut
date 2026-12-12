@@ -234,3 +234,85 @@ def test_allin1_and_lyric_timing_both_failing_still_makes_4_clips(job):
     assert v.status == "done", v.error
     assert len(v.clips) == 4 and all(c.status == "ready" for c in v.clips)
     assert v.moments and all(m.start in SONG.downbeats for m in v.moments)
+
+
+# ---------- footage prep: parallel + cached ----------
+
+def _slow_proxy(calls: list, active: list, peak: list):
+    import threading
+    import time
+    lock = threading.Lock()
+
+    def make_proxy(src, dst):
+        with lock:
+            active[0] += 1
+            peak[0] = max(peak[0], active[0])
+        time.sleep(0.15)
+        Path(dst).parent.mkdir(parents=True, exist_ok=True)
+        Path(dst).write_bytes(b"proxy of " + Path(src).read_bytes())
+        calls.append(Path(src).name)
+        with lock:
+            active[0] -= 1
+        return Path(dst)
+    return make_proxy
+
+
+def _job_with_footage(paths, job_id, files: dict[str, bytes]):
+    j = jobs.create_job(clip_length=30, caption_style=CaptionStyle(), job_id=job_id)
+    d = paths / "data" / job_id
+    (d / "footage").mkdir(parents=True)
+    (d / "song.mp3").write_bytes(b"ID3")
+    (d / "lyrics.txt").write_text("Ține-mă aproape\nTonight we dance", encoding="utf-8")
+    for name, body in files.items():
+        (d / "footage" / name).write_bytes(body)
+    return j
+
+
+FOUR = {f"f{i}.mp4": f"clip {i}".encode() * 1000 for i in range(4)}
+
+
+def test_proxies_made_in_parallel(paths):
+    jobs.reset()
+    calls, active, peak = [], [0], [0]
+    j = _job_with_footage(paths, "p1", FOUR)
+    s = replace(fake_services(Calls()), make_proxy=_slow_proxy(calls, active, peak))
+    pipeline.run_job_sync(j, s)
+    assert j.status == "done", j.error
+    assert sorted(calls) == sorted(FOUR) and peak[0] > 1
+    assert sorted(p.name for p in (paths / "out" / "p1" / "proxies").iterdir()) == sorted(FOUR)
+
+
+def test_proxy_cache_reused_by_the_next_job(paths):
+    jobs.reset()
+    calls, active, peak = [], [0], [0]
+    mk = _slow_proxy(calls, active, peak)
+    for jid in ("a", "b"):
+        j = _job_with_footage(paths, jid, FOUR)
+        pipeline.run_job_sync(j, replace(fake_services(Calls()), make_proxy=mk))
+        assert j.status == "done", j.error
+    assert len(calls) == 4  # the second job made none
+    p = paths / "out" / "b" / "proxies" / "f0.mp4"
+    assert p.read_bytes() == b"proxy of " + FOUR["f0.mp4"]
+    assert any("cache" in line.msg.lower() for line in jobs.get("b").log)
+
+
+def test_proxy_cache_misses_when_the_footage_changes(paths):
+    jobs.reset()
+    calls, active, peak = [], [0], [0]
+    mk = _slow_proxy(calls, active, peak)
+    pipeline.run_job_sync(_job_with_footage(paths, "a", {"same.mp4": b"old take" * 500}),
+                          replace(fake_services(Calls()), make_proxy=mk))
+    pipeline.run_job_sync(_job_with_footage(paths, "b", {"same.mp4": b"new take" * 500}),
+                          replace(fake_services(Calls()), make_proxy=mk))
+    assert calls == ["same.mp4", "same.mp4"]
+    assert (paths / "out" / "b" / "proxies" / "same.mp4").read_bytes() == b"proxy of " + b"new take" * 500
+
+
+def test_identical_footage_files_make_one_proxy(paths):
+    jobs.reset()
+    calls, active, peak = [], [0], [0]
+    j = _job_with_footage(paths, "dup", {"a.mp4": b"same" * 900, "copy of a.mp4": b"same" * 900})
+    pipeline.run_job_sync(j, replace(fake_services(Calls()), make_proxy=_slow_proxy(calls, active, peak)))
+    assert j.status == "done", j.error
+    assert len(calls) == 1
+    assert sorted(p.name for p in (paths / "out" / "dup" / "proxies").iterdir()) == ["a.mp4", "copy of a.mp4"]

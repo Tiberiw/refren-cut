@@ -2,7 +2,12 @@
 Every external piece is a callable in `Services`, so tests run the whole flow with fakes."""
 
 import asyncio
+import hashlib
 import json
+import os
+import shutil
+import threading
+import uuid
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from pathlib import Path
@@ -107,6 +112,60 @@ def _facts(p: Project) -> dict:
     }
 
 
+# ---------- footage prep: proxies in parallel, cached across jobs ----------
+
+PROXY_WORKERS = 3
+PROXY_VERSION = "2"  # bump whenever media.make_proxy's output changes (size, codec, fps), so old proxies aren't reused
+
+
+def link_or_copy(src: Path, dst: Path) -> None:
+    """Hard link (instant, no extra disk) when src and dst share a drive, else copy."""
+    dst.parent.mkdir(parents=True, exist_ok=True)
+    if dst.exists():
+        dst.unlink()
+    try:
+        os.link(src, dst)
+    except OSError:
+        shutil.copyfile(src, dst)
+
+
+def footage_key(f: Path) -> str:
+    """Cheap content fingerprint: size + first and last MiB (+ the proxy settings version)."""
+    size = f.stat().st_size
+    h = hashlib.sha1(f"{PROXY_VERSION}|{size}|".encode())
+    with f.open("rb") as fh:
+        h.update(fh.read(1 << 20))
+        if size > 2 << 20:
+            fh.seek(-(1 << 20), os.SEEK_END)
+            h.update(fh.read(1 << 20))
+    return h.hexdigest()[:20]
+
+
+def prepare_proxies(s: Services, files: list[Path], proxy_dir: Path) -> tuple[list[Path], int]:
+    """One proxy per footage file, PROXY_WORKERS at a time; reuses out/cache/proxies. Returns (proxies, cache hits)."""
+    cache = config.OUT / "cache" / "proxies"
+    cache.mkdir(parents=True, exist_ok=True)
+
+    keys = {f: footage_key(f) for f in files}
+    locks = {k: threading.Lock() for k in set(keys.values())}  # identical files: made once, not raced
+
+    def one(f: Path) -> tuple[Path, bool]:
+        cached = cache / f"{keys[f]}.mp4"
+        with locks[keys[f]]:
+            hit = cached.is_file()
+            if not hit:
+                tmp = cache / f"{cached.stem}.{uuid.uuid4().hex[:8]}.tmp.mp4"
+                s.make_proxy(f, tmp)
+                os.replace(tmp, cached)
+        dst = proxy_dir / f"{f.stem}.mp4"
+        link_or_copy(cached, dst)
+        return dst, hit
+
+    with ThreadPoolExecutor(max_workers=PROXY_WORKERS) as pool:
+        results = list(pool.map(one, files))
+    return [p for p, _ in results], sum(hit for _, hit in results)
+
+
 def run_job_sync(job: jobs.Job, services: Services | None = None) -> None:
     try:
         _run(job, services or real_services())
@@ -129,11 +188,10 @@ def _run(job: jobs.Job, s: Services) -> None:
     jobs.log(job, "Preparing the song and footage")
     song_src = next(data.glob("song.*"))
     wav = s.prepare_song(song_src, out / "song.wav")
-    proxies = []
-    for f in sorted((data / "footage").iterdir()):
-        proxies.append(s.make_proxy(f, out / "proxies" / f"{f.stem}.mp4"))
+    proxies, hits = prepare_proxies(s, sorted((data / "footage").iterdir()), out / "proxies")
     durations = {p.name: s.probe_duration(p) for p in proxies}
-    jobs.log(job, f"Prepared {len(proxies)} footage file{'s' if len(proxies) != 1 else ''}")
+    jobs.log(job, f"Prepared {len(proxies)} footage file{'s' if len(proxies) != 1 else ''}"
+                  + (f" ({hits} from cache)" if hits else ""))
 
     # ---- analyse in parallel ----
     def song_task():
