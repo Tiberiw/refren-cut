@@ -7,6 +7,7 @@ import { LiveWaveform } from "./LiveWaveform";
 import { ResultsGrid } from "./ResultsGrid";
 import { ShotStrip } from "./ShotStrip";
 import { StepBar } from "./StepBar";
+import { TrendsPanel } from "./TrendsPanel";
 
 type Props = { job: JobView; onEdit: (clipId: string) => void; onVariant: (clipId: string) => void; notice?: string | null };
 
@@ -23,6 +24,7 @@ function Panel({ title, children, className = "" }: { title: string; children: R
 export function JobScreen({ job, onEdit, onVariant, notice }: Props) {
   const done = job.status === "done";
   const originals = job.clips.filter((c) => !c.variant_of).length;
+  const brief = job.benchmark?.status === "done" ? job.benchmark.brief : null;
   return (
     <div className="flex min-h-screen flex-col">
       <Header
@@ -38,11 +40,13 @@ export function JobScreen({ job, onEdit, onVariant, notice }: Props) {
       {notice && <p role="status" className="mx-8 mt-4 text-sm text-muted">{notice}</p>}
       {done ? (
         <main className="flex flex-col gap-6 p-8">
+          {brief && <TrendsPanel brief={brief} />}
           <ResultsGrid job={job} onEdit={onEdit} onVariant={onVariant} />
         </main>
       ) : (
-        <main className="grid flex-1 grid-rows-[auto_1fr] gap-4 p-6">
+        <main className="flex flex-1 flex-col gap-4 p-6">
           <LiveWaveform song={job.song} scanning={job.status === "analysing"} />
+          {brief && <TrendsPanel brief={brief} />}
           <div className="grid min-h-0 gap-4 lg:grid-cols-[2fr_3fr]">
             <Panel title="Live log" className="max-h-[60vh]">
               <LiveLog log={job.log} />

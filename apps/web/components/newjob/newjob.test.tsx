@@ -11,6 +11,10 @@ vi.mock("@/lib/api", () => ({
   getLibrary: vi.fn(async () => ({ songs: ["si-scuze.wav"], lyrics: ["si-scuze.txt"], footage: ["a.mp4", "b.mp4"] })),
   getLibraryLyrics: vi.fn(async () => "Și scuze că te-am sunat"),
   getDemo: vi.fn(async () => ({ job_id: null })),
+  startBenchmark: vi.fn(async (query: string) => ({ id: "b1", status: "scanning", message: "Fetching the top TikToks",
+                                                     query, country: "RO", brief: null })),
+  getBenchmark: vi.fn(async () => ({ id: "b1", status: "watching", message: "Watching 48 TikToks", query: "q",
+                                      country: "RO", brief: null })),
   ApiError: class ApiError extends Error {
     status: number;
     constructor(status: number, message: string) {
@@ -216,5 +220,44 @@ describe("Visualizer picker (no footage)", () => {
     const group = screen.getByRole("group", { name: "Visualizer styles" });
     for (const id of ["A", "B", "C", "D"]) fireEvent.click(within(group).getByRole("button", { name: new RegExp(`^${id}\\b`) }));
     expect(within(group).getAllByRole("button").filter((b) => b.getAttribute("aria-pressed") === "true")).toHaveLength(1);
+  });
+});
+
+describe("TikTok benchmark", () => {
+  beforeEach(() => {
+    vi.mocked(api.createJob).mockReset();
+    vi.mocked(api.startBenchmark).mockClear();
+  });
+
+  it("ticking it starts a scan with the Romanian pop query and shows its status", async () => {
+    await setup();
+    await act(async () => fireEvent.click(screen.getByRole("switch", { name: "Benchmark against TikTok" })));
+    expect(api.startBenchmark).toHaveBeenCalledWith("#muzicaromaneasca #popromanesc #muzicanoua", false);
+    expect(await screen.findByText(/Fetching the top TikToks/)).toBeTruthy();
+  });
+
+  it("Generate sends no scan id when it is off", async () => {
+    vi.mocked(api.createJob).mockResolvedValue({ job_id: "j1" });
+    await setup();
+    fillAll();
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: /Generate/ })));
+    expect(vi.mocked(api.createJob).mock.calls[0][0].benchmarkId ?? null).toBeNull();
+  });
+
+  it("Generate sends the scan id when it is on", async () => {
+    vi.mocked(api.createJob).mockResolvedValue({ job_id: "j1" });
+    await setup();
+    fillAll();
+    await act(async () => fireEvent.click(screen.getByRole("switch", { name: "Benchmark against TikTok" })));
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: /Generate/ })));
+    expect(vi.mocked(api.createJob).mock.calls[0][0].benchmarkId).toBe("b1");
+  });
+
+  it("Scan now forces a fresh scan of the edited query", async () => {
+    await setup();
+    await act(async () => fireEvent.click(screen.getByRole("switch", { name: "Benchmark against TikTok" })));
+    fireEvent.change(screen.getByLabelText("TikTok search"), { target: { value: "#manele @artist" } });
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Scan now" })));
+    expect(api.startBenchmark).toHaveBeenLastCalledWith("#manele @artist", true);
   });
 });

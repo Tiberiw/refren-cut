@@ -170,3 +170,29 @@ describe("beatDots", () => {
     expect(thinned[1]).toBeCloseTo(many[4]);
   });
 });
+
+
+describe("TrendsPanel", () => {
+  const brief = {
+    query: "#muzicaromaneasca", country: "RO", scanned_at: "2026-12-12T20:00:00+00:00", n_videos: 48, n_watched: 45,
+    rules: [{ text: "Open on the chorus, hook or drop", winners: "90%", others: "40%" }],
+    hashtags: ["#muzicaromaneasca", "#popromanesc"],
+    top: [{ url: "https://www.tiktok.com/@a/video/1", author: "a", cover_url: "http://api.test/c.jpg", views: 2300000,
+            engagement: 0.01 }],
+  };
+
+  it("shows the rules and top videos when the job has a benchmark", () => {
+    render(<JobScreen job={job({ status: "done", benchmark: { id: "b", status: "done", message: "", query: "q",
+                                                               country: "RO", brief } })}
+                      onEdit={noop} onVariant={noop} />);
+    expect(screen.getByText("What's winning on TikTok")).toBeTruthy();
+    expect(screen.getByText("Open on the chorus, hook or drop")).toBeTruthy();
+    expect(screen.getByText(/winners 90%/)).toBeTruthy();
+    expect(screen.getByRole("link", { name: /@a/ }).getAttribute("href")).toBe("https://www.tiktok.com/@a/video/1");
+  });
+
+  it("shows nothing without a benchmark", () => {
+    render(<JobScreen job={job({ status: "done" })} onEdit={noop} onVariant={noop} />);
+    expect(screen.queryByText("What's winning on TikTok")).toBeNull();
+  });
+});

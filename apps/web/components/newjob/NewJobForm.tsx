@@ -10,6 +10,7 @@ import { ApiError, createJob, type FontEntry, getDemo, getFonts, getLibrary, get
 import { Pill } from "@/components/ds/Pill";
 import { DEFAULT_CAPTION_STYLE } from "@/lib/captionPresets";
 import { useFontFaces } from "@/lib/useFontFaces";
+import { BenchmarkPanel } from "./BenchmarkPanel";
 import { CaptionStylePanel } from "./CaptionStylePanel";
 import { VisualizerPicker } from "./VisualizerPicker";
 import { DEFAULT_VISUAL_STYLES } from "./visualizerDefaults";
@@ -62,6 +63,7 @@ export function NewJobForm({ onCreated }: { onCreated: (jobId: string) => void }
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [benchmarkId, setBenchmarkId] = useState<string | null>(null);
 
   useEffect(() => {
     getFonts().then(setFonts).catch(() => setError("Can't reach the API. Is it running on port 8000?"));
@@ -107,7 +109,7 @@ export function NewJobForm({ onCreated }: { onCreated: (jobId: string) => void }
     setError(null);
     try {
       const { job_id } = await createJob({
-        song, lyrics, footage, clipLength, captionStyle: style,
+        song, lyrics, footage, clipLength, captionStyle: style, benchmarkId,
         ...(footage.length === 0 ? { visualStyles, symbolPlacement: placement } : {}),
       });
       onCreated(job_id);
@@ -197,6 +199,9 @@ export function NewJobForm({ onCreated }: { onCreated: (jobId: string) => void }
             <Slider label="Clip length" value={clipLength} min={20} max={40} step={1} onChange={setClipLength}
                     format={(v) => `${v}s`} showValue />
             <span className="text-xs text-muted">3 clips at this length, plus one where the AI picks the length.</span>
+          </Field>
+          <Field label="TikTok benchmark">
+            <BenchmarkPanel onChange={setBenchmarkId} />
           </Field>
           {notice && <p role="status" className="rounded-lg border border-subtle bg-panel p-3 text-sm text-muted">{notice}</p>}
           {error && <p role="alert" className="rounded-lg border border-subtle bg-panel p-3 text-sm text-primary">{error}</p>}

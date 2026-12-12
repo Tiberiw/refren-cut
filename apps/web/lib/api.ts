@@ -32,11 +32,37 @@ export interface ClipView {
   variant_of: string | null;
 }
 
+export interface TrendRule {
+  text: string;
+  winners: string;
+  others: string;
+}
+
+export interface TrendBrief {
+  query: string;
+  country: string;
+  scanned_at: string;
+  n_videos: number;
+  n_watched: number;
+  rules: TrendRule[];
+  hashtags: string[];
+  top: { url: string; author: string; cover_url: string; views: number; engagement: number }[];
+}
+
+export interface BenchmarkView {
+  id: string;
+  status: "scanning" | "watching" | "done" | "failed";
+  message: string;
+  query: string;
+  country: string;
+  brief: TrendBrief | null;
+}
+
 export interface JobView {
   id: string;
   status: "analysing" | "planning" | "rendering" | "judging" | "done" | "failed";
   error: string | null;
-  steps: { key: "song" | "lyrics" | "footage" | "plan" | "render" | "judge"; label: string; state: StepState }[];
+  steps: { key: "trends" | "song" | "lyrics" | "footage" | "plan" | "render" | "judge"; label: string; state: StepState }[];
   log: { t: number; msg: string }[];
   song: { duration: number; peaks: number[]; beats: number[]; sections: Section[] } | null;
   shots: { id: string; thumb_url: string; score: number; tags: string[]; footage: string; start: number; end: number }[];
@@ -45,6 +71,7 @@ export interface JobView {
   sorted: boolean;
   caption_style: CaptionStyle;
   looks: Partial<Record<LookId, Adjustment>>;
+  benchmark?: BenchmarkView | null;
 }
 
 export interface NewJobForm {
@@ -55,6 +82,7 @@ export interface NewJobForm {
   captionStyle: CaptionStyle;
   visualStyles?: string[]; // no footage: styles the drafts take turns through
   symbolPlacement?: "auto" | "beside" | "behind";
+  benchmarkId?: string | null; // a TikTok benchmark scan (POST /benchmark)
 }
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
@@ -93,7 +121,21 @@ export async function createJob(form: NewJobForm): Promise<{ job_id: string }> {
   fd.append("caption_style", JSON.stringify(form.captionStyle));
   if (form.visualStyles?.length) fd.append("visual_styles", form.visualStyles.join(","));
   if (form.symbolPlacement) fd.append("symbol_placement", form.symbolPlacement);
+  if (form.benchmarkId) fd.append("benchmark_id", form.benchmarkId);
   return request("/jobs", { method: "POST", body: fd });
+}
+
+/** Start (or reuse) a TikTok benchmark scan; `force` scans again even when a fresh one is cached. */
+export function startBenchmark(query: string, force = false): Promise<BenchmarkView> {
+  return request("/benchmark", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ query, country: "RO", force }),
+  });
+}
+
+export function getBenchmark(id: string): Promise<BenchmarkView> {
+  return request(`/benchmark/${id}`);
 }
 
 export function getJob(id: string): Promise<JobView> {
