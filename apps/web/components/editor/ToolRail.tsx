@@ -1,6 +1,6 @@
 "use client";
 
-import type { ReactNode } from "react";
+import { type ReactNode, useEffect } from "react";
 import { cn } from "@/lib/cn";
 import { type RailItem, useEditor } from "@/lib/editor-store";
 
@@ -12,16 +12,29 @@ export const RAIL: { id: RailItem; label: string; icon: string }[] = [
   { id: "effects", label: "Effects", icon: "✦" },
   { id: "speed", label: "Speed", icon: "⏩" },
   { id: "adjust", label: "Adjust", icon: "◐" },
+  { id: "visual", label: "Visual", icon: "◇" },
 ];
+
+const FOOTAGE_ONLY: RailItem[] = ["media", "transitions", "speed"];
+
+/** The rail for a project: a visualizer reel (no shots) gets Visual and loses the footage tools. */
+export function railFor(isVisualizer: boolean) {
+  return RAIL.filter((r) => (isVisualizer ? !FOOTAGE_ONLY.includes(r.id) : r.id !== "visual"));
+}
 
 /** Left zone (280 px): vertical icon rail + the drawer for the active tool. */
 export function ToolRail({ drawer }: { drawer: ReactNode }) {
   const tool = useEditor((s) => s.tool);
   const setTool = useEditor((s) => s.setTool);
+  const isVisualizer = useEditor((s) => s.project?.visual?.mode === "visualizer");
+  const rail = railFor(isVisualizer);
+  useEffect(() => {
+    if (!rail.some((r) => r.id === tool)) setTool(isVisualizer ? "visual" : "media");
+  }, [rail, tool, setTool, isVisualizer]);
   return (
     <aside className="flex w-[280px] shrink-0 border-r border-subtle bg-panel">
       <nav className="flex w-16 shrink-0 flex-col gap-1 border-r border-subtle py-2">
-        {RAIL.map((r) => (
+        {rail.map((r) => (
           <button
             key={r.id}
             type="button"

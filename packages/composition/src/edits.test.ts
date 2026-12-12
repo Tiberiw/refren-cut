@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import fixture from "../../../services/api/tests/fixtures/project.json";
 import {
+  setVisual,
   deleteEffect, fixWord, moveCrop, normalize, nudgeCut, setAdjustment, setCaptionStyle, setEffect, setFade,
   setFrameBlend, setLook, setPunch, setSpeed, setTransition, slip, swapShot, toggleEffectType,
 } from "./edits";
@@ -196,5 +197,28 @@ describe("purity", () => {
       expect(input).toEqual(base());
       expect(out).not.toBe(input);
     }
+  });
+});
+
+describe("setVisual (music visualizer)", () => {
+  const vis = () => {
+    const p = base();
+    p.visual = { style: "A", mode: "visualizer", rain: 0.75, symbol: "symbol.png", placement: null };
+    return p;
+  };
+  it("changes the style, placement and rain", () => {
+    const p = setVisual(setVisual(setVisual(vis(), { style: "D" }), { placement: "beside" }), { rain: 0.3 });
+    expect(p.visual).toMatchObject({ style: "D", placement: "beside", rain: 0.3 });
+  });
+  it("keeps the rain between 0 and 1", () => {
+    expect(setVisual(vis(), { rain: 4 }).visual!.rain).toBe(1);
+    expect(setVisual(vis(), { rain: -1 }).visual!.rain).toBe(0);
+  });
+  it("refuses a style that is not ready (F: reference pending)", () => {
+    expect(setVisual(vis(), { style: "F" }).visual!.style).toBe("A");
+  });
+  it("leaves a footage project alone", () => {
+    const p = base();
+    expect(setVisual(p, { style: "B" })).toEqual(p);
   });
 });

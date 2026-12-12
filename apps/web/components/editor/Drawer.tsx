@@ -3,6 +3,7 @@
 import type { JobView } from "@/lib/api";
 import { useEditor } from "@/lib/editor-store";
 import { AdjustDrawer } from "./drawers/AdjustDrawer";
+import { VisualDrawer } from "./drawers/VisualDrawer";
 import { AudioDrawer } from "./drawers/AudioDrawer";
 import { EffectsDrawer } from "./drawers/EffectsDrawer";
 import { MediaDrawer } from "./drawers/MediaDrawer";
@@ -24,6 +25,7 @@ export function Drawer({ job }: { job: JobView | null }) {
     case "effects": return <EffectsDrawer />;
     case "speed": return <SpeedDrawer />;
     case "adjust": return <AdjustDrawer job={job} />;
+    case "visual": return <VisualDrawer />;
   }
 }
 

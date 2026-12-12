@@ -4,7 +4,7 @@ import type { Project } from "@composition/types";
 import { createStore, useStore } from "zustand";
 import { getProject, runAction as apiRunAction, saveProject } from "./api";
 
-export type RailItem = "media" | "audio" | "text" | "transitions" | "effects" | "speed" | "adjust";
+export type RailItem = "media" | "audio" | "text" | "transitions" | "effects" | "speed" | "adjust" | "visual";
 export type Selection = { kind: "shot" | "caption" | "effect" | null; id: string | null };
 export type ActionName = "move_moment" | "set_length" | "set_style" | "reset";
 

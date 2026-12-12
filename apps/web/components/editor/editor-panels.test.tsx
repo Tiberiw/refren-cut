@@ -240,3 +240,75 @@ describe("Effect inspector", () => {
     expect(editorStore.getState().selection.kind).toBe(null);
   });
 });
+
+describe("Visual drawer (music visualizer)", () => {
+  const visualizer = () => {
+    const p = base();
+    p.shots = [];
+    p.visual = { style: "A", mode: "visualizer", rain: 0.75, symbol: "symbol.png", placement: null };
+    return p;
+  };
+
+  it("shows all six styles, with F disabled and marked as pending", async () => {
+    const { VisualDrawer } = await import("./drawers/VisualDrawer");
+    editorStore.setState({ project: visualizer() });
+    render(<VisualDrawer />);
+    for (const id of ["A", "B", "C", "D", "E"]) {
+      expect(screen.getByRole("button", { name: new RegExp(`^${id}\\b`) })).toHaveProperty("disabled", false);
+    }
+    const f = screen.getByRole("button", { name: /^F\b/ });
+    expect(f).toHaveProperty("disabled", true);
+    expect(f.textContent).toMatch(/Reference pending/);
+  });
+
+  it("picks a style, a placement and the rain", async () => {
+    const { VisualDrawer } = await import("./drawers/VisualDrawer");
+    editorStore.setState({ project: visualizer() });
+    render(<VisualDrawer />);
+    fireEvent.click(screen.getByRole("button", { name: /^E\b/ })); // E places the symbol freely
+    expect(project().visual!.style).toBe("E");
+    fireEvent.click(screen.getByRole("button", { name: "Beside" }));
+    expect(project().visual!.placement).toBe("beside");
+    expect(editorStore.getState().dirty).toBe(true);
+  });
+
+  it("explains how a style uses the symbol instead of offering placement it ignores", async () => {
+    const { VisualDrawer } = await import("./drawers/VisualDrawer");
+    const p = visualizer();
+    p.visual!.style = "D";
+    editorStore.setState({ project: p });
+    render(<VisualDrawer />);
+    expect(screen.getByText(/the symbol is the CD's artwork/i)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Beside" })).toBeNull();
+  });
+
+  it("says so when the song has no symbol", async () => {
+    const { VisualDrawer } = await import("./drawers/VisualDrawer");
+    const p = visualizer();
+    p.visual!.symbol = null;
+    editorStore.setState({ project: p });
+    render(<VisualDrawer />);
+    expect(screen.getByText(/No symbol for this song/)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Beside" })).toBeNull();
+  });
+});
+
+describe("Tool rail on a visualizer reel", () => {
+  it("shows Visual and hides the footage tools", async () => {
+    const { ToolRail } = await import("./ToolRail");
+    const p = base();
+    p.shots = [];
+    p.visual = { style: "A", mode: "visualizer", rain: 0.75, symbol: null, placement: null };
+    editorStore.setState({ project: p });
+    render(<ToolRail drawer={null} />);
+    expect(screen.getByRole("button", { name: /Visual/ })).toBeTruthy();
+    for (const name of [/Media/, /Trans\./, /Speed/]) expect(screen.queryByRole("button", { name })).toBeNull();
+  });
+
+  it("a footage reel keeps its tools and has no Visual item", async () => {
+    const { ToolRail } = await import("./ToolRail");
+    render(<ToolRail drawer={null} />);
+    expect(screen.getByRole("button", { name: /Media/ })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /Visual/ })).toBeNull();
+  });
+});

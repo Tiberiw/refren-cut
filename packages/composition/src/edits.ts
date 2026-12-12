@@ -1,9 +1,8 @@
 // Pure editor actions on a Project. Every function returns a new Project (input untouched) and ends with
 // `normalize`, which applies the same clamps as Python's validate_project, using shared/limits.json.
 import { LIMITS } from "./limits";
-import type {
-  Adjustment, CaptionStyle, EffectType, LookId, Project, ShotPlacement, Transition,
-} from "./types";
+import type { Adjustment, CaptionStyle, EffectType, LookId, Project, ShotPlacement, Transition, Visual } from "./types";
+import { STYLES } from "./visualizer/styles";
 
 const EPS = 1e-6;
 const clamp = (v: number, [lo, hi]: [number, number]) => Math.min(hi, Math.max(lo, v));
@@ -270,4 +269,15 @@ export function setCaptionStyle(p: Project, style: CaptionStyle): Project {
   const out = copy(p);
   out.caption_style = { ...style };
   return normalize(out);
+}
+
+/** Music visualizer: change the style, symbol placement or rain. A style that isn't ready (F: reference
+ *  pending) is refused; a footage project is left alone. */
+export function setVisual(p: Project, change: Partial<Pick<Visual, "style" | "placement" | "rain">>): Project {
+  if (!p.visual) return p;
+  if (change.style && !STYLES[change.style].ready) return p;
+  const out = copy(p);
+  out.visual = { ...out.visual!, ...change };
+  if (change.rain !== undefined) out.visual.rain = Math.max(0, Math.min(1, change.rain));
+  return out;
 }
