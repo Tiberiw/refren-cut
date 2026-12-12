@@ -63,4 +63,6 @@ CAPTION_LOOKS: dict[PackId, CaptionStyle] = {
 
 # Music-visualizer styles that are ready (tasks/visualizer.md), with their default raindrop amount.
 # Keep in step with packages/composition/src/visualizer/styles.ts (ready: true).
-VISUAL_RAIN: dict[str, float] = {"A": 0.75, "E": 0.25}
+# Draft order: A, B, C, D for the 4 drafts, E for the next variant. Styles are examples; add new ones here and
+# in styles.ts. F has no reference yet and is never chosen.
+VISUAL_RAIN: dict[str, float] = {"A": 0.75, "B": 0.0, "C": 0.0, "D": 0.1, "E": 0.25}

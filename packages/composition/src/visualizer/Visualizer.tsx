@@ -8,6 +8,7 @@ import { beatPulse, impactWords, livePhrases, toPhrases, type LivePhrase } from 
 import { makeRain, streakY } from "./rain";
 import { aspectOf, STYLES, type StylePreset } from "./styles";
 import { defaultPlacement, lyricZoneFor, symbolBox, symbolMotion, type Placement } from "./symbol";
+import { Grain, MonoBackdrop, ObjectLayer, Streaks, Wash } from "./LayerViews";
 
 const POP_S = 0.25; // an impact word pops for this long after it is sung
 const LYRIC_SCALE = 1.6; // the lyrics are the centre of a visualizer: bigger than captions
@@ -22,7 +23,7 @@ const Phrase: React.FC<{
   live: LivePhrase; style: StylePreset; t: number; width: number; height: number; pulse: number; beatIndex: number;
   fit: number;
 }> = ({ live, style, t, width, height, pulse, beatIndex, fit }) => {
-  const k = (width / 1080) * fit;
+  const k = (Math.min(width, height) / 1080) * fit; // the shorter side: landscape type isn't 1.8× bigger
   const base = fontEntry(style.font).size * k * style.size * LYRIC_SCALE;
   const impactSize = fontEntry(style.impactFont).size * k * style.size * LYRIC_SCALE * 1.35;
   const words = live.phrase.words;
@@ -229,20 +230,31 @@ export const Visualizer: React.FC<{ project: Project; fontBase: string; assetBas
   const pulse = beatPulse(beats, downbeats, t);
   const beatIndex = beats.filter((b) => b <= t).length;
   const rain = project.visual?.rain ?? style.rain;
+  const L = style.layers;
   const symbol = project.visual?.symbol ?? null;
-  const placement: Placement | null = symbol
+  const symbolUrl = symbol ? `${assetBase}/${symbol}` : null;
+  // the lyric symbol: placed freely (beside/behind), used as an object's artwork or backdrop, or hidden
+  const freeSymbol = (L.symbol ?? "free") === "free" && !L.object && !L.backdrop;
+  const placement: Placement | null = symbol && freeSymbol
     ? project.visual?.placement ?? defaultPlacement(aspectOf(width, height))
     : null;
+  const zoneY = style.zone[aspectOf(width, height)].y;
+  // motion streaks while a phrase switches (strongest as it lands, gone once it is in)
+  const live = livePhrases(toPhrases(project.captions), t);
+  const switching = Math.max(0, ...live.filter((l) => l.enter < 1).map((l) => 1 - l.enter));
   const stage = <Stage project={project} style={style} t={t} pulse={pulse} beatIndex={beatIndex} placement={placement} />;
   return (
     <AbsoluteFill style={{ backgroundColor: style.background, overflow: "hidden" }}>
+      {L.backdrop ? <MonoBackdrop src={symbolUrl} t={t} /> : null}
       {style.specks ? <Specks amount={style.specks} seed={project.seed} t={t} /> : null}
-      {symbol && placement ? <SymbolLayer src={`${assetBase}/${symbol}`} placement={placement} t={t} /> : null}
+      {L.object ? <ObjectLayer kind={L.object} t={t} artwork={L.symbol === "artwork" ? symbolUrl : null} /> : null}
+      {symbolUrl && placement ? <SymbolLayer src={symbolUrl} placement={placement} t={t} /> : null}
+      {L.streaks ? <Streaks strength={switching} cy={zoneY} /> : null}
       {/* one beat pop: the lyric stage breathes on the beat (no shake/flash/strobe stacked on top) */}
       <AbsoluteFill style={{ transform: `scale(${1 + 0.035 * pulse})` }}>{stage}</AbsoluteFill>
-      {style.reflection ? (
-        <Reflection t={t} seed={project.seed} zoneY={style.zone[aspectOf(width, height)].y}>{stage}</Reflection>
-      ) : null}
+      {L.reflection ? <Reflection t={t} seed={project.seed} zoneY={zoneY}>{stage}</Reflection> : null}
+      {L.grain ? <Grain amount={L.grain} /> : null}
+      {L.wash ? <Wash color={L.wash} t={t} /> : null}
       <Rain amount={rain} seed={project.seed} t={t} />
     </AbsoluteFill>
   );

@@ -10,6 +10,17 @@ export interface Zone {
   y: number; // vertical centre of the lyrics, fraction of height
 }
 
+/** Reusable layers. Any style can switch any of them on. */
+export interface Layers {
+  reflection?: boolean; // rippled mirror of the lyrics in the lower band
+  object?: "reel" | "case"; // a drawn object in its own zone (film reel, jewel case); the lyrics move aside
+  backdrop?: "symbol-mono"; // full-bleed backdrop: the lyric symbol (or footage) in high-contrast black and white
+  grain?: number; // monochrome film grain 0-1
+  streaks?: boolean; // directional motion-blur streaks as phrases switch
+  wash?: string; // opening colour wash that settles into the style's colours
+  symbol?: "free" | "artwork" | "off"; // the lyric symbol: placed beside/behind, used as the object's artwork, or hidden
+}
+
 export interface StylePreset {
   id: VisualStyle;
   name: string;
@@ -24,8 +35,8 @@ export interface StylePreset {
   caps: boolean;
   size: number; // lyric size multiplier over the font's pool size
   rain: number; // default raindrop amount 0-1
-  reflection: boolean; // rippled mirror of the lyrics in the lower band (Style A)
   specks: number; // floating dust/specks 0-1
+  layers: Layers; // which reusable layers this style switches on (styles are examples; new ones are data)
   zone: Record<Aspect, Zone>; // where the lyrics live, per aspect ratio
 }
 
@@ -40,40 +51,48 @@ export const STYLES: Record<VisualStyle, StylePreset> = {
     id: "A", name: "Rain-glass neon & ripple reflection", ready: true,
     background: "#000000", font: "Anton", impactFont: "Pacifico",
     text: "#BFC6CC", sung: "#FFFFFF", impact: ["#38B6FF"], glow: 26, caps: true, size: 1.0,
-    rain: 0.75, reflection: true, specks: 0,
+    rain: 0.75, specks: 0, layers: { reflection: true, symbol: "free" },
     zone: { portrait: { x: 0.06, w: 0.88, y: 0.5 }, square: { x: 0.08, w: 0.84, y: 0.42 },
             landscape: { x: 0.15, w: 0.7, y: 0.4 } },
   },
   B: {
-    id: "B", name: "Vintage film reel & starfield", ready: false,
+    id: "B", name: "Vintage film reel & starfield", ready: true,
     background: "#0A0A0A", font: "DM Serif Display", impactFont: "DM Serif Display",
-    text: "#BDBDBD", sung: "#F2F2F2", impact: ["#F2F2F2"], glow: 0, caps: false, size: 1.0,
-    rain: 0, reflection: false, specks: 0.6, zone: CENTRE,
+    text: "#9C9C9C", sung: "#F2F2F2", impact: ["#F2F2F2"], glow: 0, caps: false, size: 0.95,
+    rain: 0, specks: 0.7, layers: { object: "reel", symbol: "off" },
+    zone: { portrait: { x: 0.08, w: 0.84, y: 0.3 }, square: { x: 0.06, w: 0.52, y: 0.5 },
+            landscape: { x: 0.06, w: 0.54, y: 0.5 } }, // 5-62% of the width beside the reel
   },
   C: {
-    id: "C", name: "Monochrome subway portrait & motion blur", ready: false,
+    id: "C", name: "Monochrome subway portrait & motion blur", ready: true,
     background: "#000000", font: "Bebas Neue", impactFont: "Bebas Neue",
-    text: "#DDDDDD", sung: "#FFFFFF", impact: ["#FFFFFF"], glow: 0, caps: true, size: 1.1,
-    rain: 0, reflection: false, specks: 0, zone: CENTRE,
+    text: "#D8D8D8", sung: "#FFFFFF", impact: ["#FFFFFF"], glow: 0, caps: true, size: 1.15,
+    rain: 0, specks: 0,
+    layers: { backdrop: "symbol-mono", grain: 0.35, streaks: true, symbol: "off" },
+    zone: { portrait: { x: 0.08, w: 0.84, y: 0.6 }, square: { x: 0.08, w: 0.84, y: 0.6 },
+            landscape: { x: 0.12, w: 0.76, y: 0.6 } }, // middle/lower-middle band, 45-75% of the height
   },
   D: {
-    id: "D", name: "Jewel-case CD & editorial serif", ready: false,
+    id: "D", name: "Jewel-case CD & editorial serif", ready: true,
     background: "#000000", font: "DM Serif Display", impactFont: "DM Serif Display",
-    text: "#CFCFCF", sung: "#FFFFFF", impact: ["#FFFFFF"], glow: 0, caps: false, size: 1.0,
-    rain: 0.15, reflection: false, specks: 0, zone: CENTRE,
+    text: "#BDBDBD", sung: "#FFFFFF", impact: ["#FFFFFF"], glow: 0, caps: false, size: 0.95,
+    rain: 0.1, specks: 0,
+    layers: { object: "case", wash: "#B3121F", symbol: "artwork" },
+    zone: { portrait: { x: 0.08, w: 0.84, y: 0.3 }, square: { x: 0.08, w: 0.5, y: 0.5 },
+            landscape: { x: 0.08, w: 0.5, y: 0.5 } }, // 8-58% of the width beside the case
   },
   E: {
     id: "E", name: "Multi-colour neon kinetic typography", ready: true,
     background: "#070709", font: "Poppins Black", impactFont: "Poppins Black",
     text: "#9A9AA6", sung: "#FFFFFF",
     impact: ["#FF2DCB", "#2DE2FF", "#FF4FA3", "#9BFF3A", "#FFE53A", "#FF8A2D"], glow: 30, caps: false,
-    size: 1.05, rain: 0.25, reflection: false, specks: 0.5, zone: CENTRE,
+    size: 1.05, rain: 0.25, specks: 0.5, layers: { symbol: "free" }, zone: CENTRE,
   },
   F: {
     id: "F", name: "Style F — reference image not yet provided", ready: false,
     background: "#000000", font: "Poppins ExtraBold", impactFont: "Poppins ExtraBold",
     text: "#FFFFFF", sung: "#FFFFFF", impact: ["#FFFFFF"], glow: 0, caps: false, size: 1, rain: 0,
-    reflection: false, specks: 0, zone: CENTRE,
+    specks: 0, layers: {}, zone: CENTRE,
   },
 };
 

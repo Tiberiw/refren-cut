@@ -518,13 +518,13 @@ def test_underlit_footage_is_avoided_like_dark_tagged(song):
 def test_no_footage_builds_a_visualizer(song):
     p = build(song, [], durs={})
     assert p.shots == [] and p.visual is not None and p.visual.mode == "visualizer"
-    assert p.visual.style in ("A", "E") and 0 <= p.visual.rain <= 1
+    assert p.visual.style in ("A", "B", "C", "D", "E") and 0 <= p.visual.rain <= 1
     assert p.captions  # the lyrics are the picture
 
 
-def test_visualizer_drafts_alternate_ready_styles(song):
+def test_the_4_visualizer_drafts_get_4_different_styles(song):
     styles = [build(song, [], durs={}, seed=s).visual.style for s in (1, 2, 3, 4)]
-    assert set(styles) == {"A", "E"} and styles[0] != styles[1]
+    assert len(set(styles)) == 4 and "F" not in styles  # F has no reference yet
 
 
 def test_footage_projects_have_no_visual(song, shots):
