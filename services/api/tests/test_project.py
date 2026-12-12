@@ -64,11 +64,22 @@ def test_shots_contiguous_and_fill_clip(song, shots):
 
 
 @pytest.mark.parametrize("style", ["calm", "normal", "hype"])
-def test_every_style_cuts_once_per_bar(song, style):
-    # chorus 48.32-64.32, then verse; 120 BPM: one bar = 2 s, everywhere, in every style (label feedback)
+def test_one_bar_then_a_double_cut_bar(song, style):
+    # 120 BPM: one bar = 2 s. Bar 1: one shot. Bar 2: cuts on beats 3 and 4 too (2, 1, 1 beats). Repeat.
     cuts = cut_times(song, 48.32, 72.32, style, song.sections)
     gaps = [round(b - a, 2) for a, b in zip([0.0] + cuts, cuts + [24.0])]
-    assert set(gaps) == {2.0}
+    assert gaps == [2.0, 1.0, 0.5, 0.5] * 6
+
+
+def test_no_double_cut_when_beats_are_too_fast():
+    from models import SongAnalysis
+    beat = 0.3  # 200 BPM: a one-beat shot would be under min_cut
+    beats = [round(i * beat, 6) for i in range(200)]
+    song = SongAnalysis(bpm=200, beats=beats, downbeats=beats[::4], beat_positions=[i % 4 + 1 for i in range(200)],
+                        sections=[], duration=60.0)
+    cuts = cut_times(song, 0.0, 24.0, "normal", [])
+    gaps = [round(b - a, 2) for a, b in zip([0.0] + cuts, cuts)]
+    assert min(gaps) >= LIMITS["min_cut"]
 
 
 def test_no_shot_held_longer_than_2_bars(song, shots):
@@ -134,12 +145,13 @@ def test_crop_follows_subject(song, shots):
 
 
 def test_one_effect_per_beat(song, shots):
+    """A cut carries at most one hit: an effect on a cut only when that cut has no transition."""
     for pack in ("punch", "flash", "cinematic", "minimal"):
         p = build(song, shots, pack=pack, vocal_peaks=[50.32, 52.4, 55.0])
         ts = [round(e.t, 3) for e in p.effects if e.type != "build_zoom"]
         assert len(ts) == len(set(ts))
-        cuts = {round(s.clip_t, 3) for s in p.shots}
-        assert not cuts & set(ts)
+        with_transition = {round(s.clip_t, 3) for s in p.shots if s.transition_in != "none"}
+        assert not with_transition & set(ts)
 
 
 def test_effects_inside_limits_and_clip(song, shots):
@@ -234,17 +246,43 @@ def test_beat_effects_rare(song, shots):
 
 
 @pytest.mark.parametrize("pack", ["punch", "flash", "cinematic", "minimal"])
-def test_no_bounce_no_shake(song, shots, pack):
+def test_no_bounce(song, shots, pack):
     p = build(song, shots, pack=pack, vocal_peaks=[50.32, 52.4, 55.0])
     assert all(s.punch == 0 for s in p.shots)
-    assert not [e for e in p.effects if e.type in ("punch_in", "shake")]
+    assert not [e for e in p.effects if e.type == "punch_in"]
 
 
-@pytest.mark.parametrize("pack", ["punch", "flash"])
-def test_transitions_on_at_most_every_4th_cut(song, shots, pack):
+def _double_bar_cuts(p):
+    """(beat-3 cut, beat-4 cut) shot indices of each double-cut bar: the two one-beat shots."""
+    beat = 60 / 120
+    out = []
+    for i in range(1, len(p.shots) - 1):
+        if abs(p.shots[i].length - beat) < 1e-3 and abs(p.shots[i + 1].length - beat) < 1e-3:
+            out.append((i, i + 1))
+    return out
+
+
+@pytest.mark.parametrize("pack,shake,transitions", [("punch", True, {"zoom"}), ("flash", True, {"flash", "whip"}),
+                                                    ("minimal", False, set())])
+def test_double_bars_shake_on_beat_3_and_transition_on_beat_4(song, shots, pack, shake, transitions):
     p = build(song, shots, pack=pack)
-    with_t = [i for i, s in enumerate(p.shots) if s.transition_in != "none"]
-    assert with_t and all(b - a >= 4 for a, b in zip(with_t, with_t[1:]))
+    pairs = _double_bar_cuts(p)
+    assert len(pairs) >= 5
+    shakes = {round(e.t, 3) for e in p.effects if e.type == "shake"}
+    for i3, i4 in pairs:
+        assert (round(p.shots[i3].clip_t, 3) in shakes) == shake
+        assert p.shots[i3].transition_in == "none"
+    used = {p.shots[i4].transition_in for _, i4 in pairs}
+    assert used == (transitions or {"none"})
+    singles = [s for k, s in enumerate(p.shots[1:], 1) if all(k not in pr for pr in pairs)]
+    assert all(s.transition_in == "none" for s in singles)
+
+
+def test_cinematic_transition_on_every_other_double_bar(song, shots):
+    p = build(song, shots, pack="cinematic")
+    t = [p.shots[i4].transition_in for _, i4 in _double_bar_cuts(p)]
+    assert t[0::2] == ["zoom"] * len(t[0::2]) and set(t[1::2]) == {"none"}
+    assert not [e for e in p.effects if e.type == "shake"]
 
 
 def test_not_every_cut_has_a_transition(song, shots):
@@ -292,17 +330,18 @@ def test_one_file_does_not_take_over_the_clip(song):
 
 @pytest.mark.parametrize("pack", ["punch", "flash"])
 def test_hits_at_least_one_beat_apart(song, shots, pack):
-    """Rule: one hit per beat. Cuts (punch-in or transition), beat effects and shakes never land within
-    one beat of each other. The test song is 120 BPM: one beat = 0.5 s; cuts every 2 s from 48.32."""
+    """Rule: one hit per beat. Transitions, beat effects and shakes never land within one beat of each other.
+    The test song is 120 BPM: one beat = 0.5 s."""
     peaks = [48.32 + x for x in (2.25, 3.0, 5.8, 7.0, 9.1)]  # some just after a cut, some free
     p = build(song, shots, pack=pack, vocal_peaks=peaks)
-    hits = sorted([e.t for e in p.effects if e.type != "build_zoom"] + [s.clip_t for s in p.shots])
+    hits = sorted([e.t for e in p.effects if e.type != "build_zoom"]
+                  + [s.clip_t for s in p.shots if s.transition_in != "none"])
     gaps = [round(b - a, 3) for a, b in zip(hits, hits[1:])]
     assert min(gaps) >= 0.5 - 1e-3, gaps
 
 
 def test_dark_or_blurry_only_when_clean_files_run_out(song):
-    shots, durs = _roll(0, 16)  # 16 clean files for 15 shots
+    shots, durs = _roll(0, 30)  # 30 clean files for 24 shots
     shots.append(Shot(id="dark-0", footage="dark.mp4", start=0.0, end=20.0, score=0.95, tags=["stage", "dark"]))
     durs["dark.mp4"] = 20.0
     p = build(song, shots, durs=durs)
@@ -329,8 +368,8 @@ def test_people_have_no_priority(song):
 
 
 def test_every_file_once_before_any_repeats(song):
-    shots, durs = _roll(10, 10)
-    p = build(song, shots, durs=durs)  # 15 one-bar shots, 20 files
+    shots, durs = _roll(15, 15)
+    p = build(song, shots, durs=durs)  # 24 shots (one-bar and double-cut bars), 30 files
     files = [s.footage for s in p.shots]
     assert len(files) == len(set(files))
 
@@ -345,7 +384,8 @@ def _repeat_seconds(p) -> float:
 
 
 def test_repeats_add_up_to_at_most_2s_when_footage_allows(song):
-    shots, durs = _roll(7, 7)  # 14 files for 15 one-bar shots: one repeat of one bar (2 s)
+    n = len(build(song, _roll(20, 20)[0], durs=_roll(20, 20)[1]).shots)
+    shots, durs = _roll(n - 1, 0)  # one file short: one repeat, at most one bar
     p = build(song, shots, durs=durs)
     assert _repeat_seconds(p) <= 2.0 + 1e-6
 
@@ -357,8 +397,8 @@ def test_repeated_file_pieces_are_spread_like_a_time_skip(song):
         in_order = [s.footage_start for s in p.shots if s.footage == f]
         # the first pieces jump across the file (start, end, middle) instead of running on
         assert max(in_order[:3]) - min(in_order[:3]) >= 8.0, in_order
-        starts = sorted(in_order)
-        assert all(b - a >= 2.0 - 1e-6 for a, b in zip(starts, starts[1:]))
+        pieces = sorted((s.footage_start, s.footage_start + s.length * s.speed) for s in p.shots if s.footage == f)
+        assert all(a[1] <= b[0] + 1e-6 for a, b in zip(pieces, pieces[1:]))  # no moment twice
 
 
 def test_next_shot_matches_the_previous_shots_colours(song):

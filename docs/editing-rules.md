@@ -9,6 +9,7 @@ What makes a music clip catchy, written as rules. The prompts in `services/api/p
 ## Rhythm
 - Cuts land on beats, always. Off-beat cuts feel amateur immediately.
 - Cut once per bar, on the downbeat, in every part and every style (label feedback, 12 Dec). Never cut faster than 0.35 s.
+- Every other bar is a **double cut**: cuts on beats 3 and 4 too (shots of 2, 1, 1 beats). Chaotic, but on the rhythm. Skipped when a beat is shorter than 0.35 s.
 - Variants differ in moment, footage, pack and look, not in cut speed.
 
 ## Footage
@@ -60,7 +61,8 @@ This section is the source for the effects prompt (`services/api/prompts/effects
 ## Variants
 - A job makes 4 clips. Clips 1–3 use the user's length (20–40 s); clip 4 is the AI's pick (20–50 s, the length follows the chosen section).
 - Clips differ in part of the song (pre-chorus + chorus, chorus, hook, verse, bridge), style (calm/normal/hype), effect pack and colour look. At most 3 of the 4 clips use the same part.
-- Effect packs: punch (a zoom transition every 4th cut, build-up zoom), flash (a flash or whip every 4th cut, rare snare hit), cinematic (straight cuts, build-up zoom), minimal (straight cuts). Each pack has its own look. **Don't overuse effects**: no punch-in bounce on cuts, no shake. No effect is mandatory.
+- The double-cut bars carry the energy: a **shake on the beat-3 cut** and a **transition on the beat-4 cut**. Other cuts stay straight.
+- Effect packs: punch (zoom transitions, shake, build-up zoom), flash (flash and whip transitions alternating, shake, rare snare hit), cinematic (a zoom on every other double bar, no shake, build-up zoom), minimal (straight cuts). Each pack has its own look. **Don't overuse effects**: no punch-in bounce on cuts, at most one effect or transition per beat. No effect is mandatory.
 - A shot is never used twice in one clip; different clips may reuse the same shot.
 - Fade-in / fade-out are chosen at random per clip and can be toggled in the editor.
 - All numeric limits live in `shared/limits.json`; code clamps every value to them.

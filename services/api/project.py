@@ -55,12 +55,13 @@ def _in_chorus(t: float, sections: list[Section]) -> bool:
 
 # ---------- timing ----------
 
-def cut_times(song: SongAnalysis, start: float, end: float, style: Style, sections: list[Section]) -> list[float]:
-    """Interior cut points in clip time, all on beats.
+CutKind = str  # "bar" (downbeat), "b3" / "b4" (beats 3 and 4 of a double-cut bar)
 
-    calm: 2 bars · normal: 1 bar in chorus, 2 bars elsewhere · hype: ½ bar in chorus, 1 bar elsewhere.
-    Never shorter than min_cut.
-    """
+
+def cut_plan(song: SongAnalysis, start: float, end: float, style: Style,
+             sections: list[Section]) -> list[tuple[float, CutKind]]:
+    """Interior cuts in clip time, all on beats: one per bar, and every other bar a double cut (beats 3 and 4
+    too, shots of 2, 1, 1 beats). The double cut is skipped where a one-beat shot would be under min_cut."""
     beats = song.beats
     if not beats:
         return []
@@ -69,17 +70,32 @@ def cut_times(song: SongAnalysis, start: float, end: float, style: Style, sectio
     i = bisect.bisect_left(beats, start - EPS)
     if i >= len(beats):
         return []
-    cuts: list[float] = []
+    cuts: list[tuple[float, CutKind]] = []
+    bar = 0
+    last = end - min_cut + EPS
     while True:
         n = chorus_n if _in_chorus(beats[i], sections) else other_n
         j = i + n
         while j < len(beats) and beats[j] - beats[i] < min_cut:
             j += 1
-        if j >= len(beats) or beats[j] > end - min_cut + EPS:
+        bar_end = beats[j] if j < len(beats) else end
+        if bar % 2 == 1 and n == 4 and j == i + 4 and i + 3 < len(beats):
+            b2, b3 = beats[i + 2], beats[i + 3]
+            if (b2 - beats[i] >= min_cut and b3 - b2 >= min_cut and bar_end - b3 >= min_cut
+                    and b3 <= last):
+                cuts.append((b2 - start, "b3"))
+                cuts.append((b3 - start, "b4"))
+        if j >= len(beats) or beats[j] > last:
             break
-        cuts.append(beats[j] - start)
+        cuts.append((beats[j] - start, "bar"))
         i = j
+        bar += 1
     return cuts
+
+
+def cut_times(song: SongAnalysis, start: float, end: float, style: Style, sections: list[Section]) -> list[float]:
+    """Interior cut points in clip time (see cut_plan)."""
+    return [t for t, _ in cut_plan(song, start, end, style, sections)]
 
 
 def fit_window(song: SongAnalysis, start: float, length: float) -> tuple[float, float]:
@@ -343,11 +359,14 @@ def _fill(slots: list[float], shots: list[Shot], durations: dict[str, float],
 
 # ---------- effects ----------
 
-def _effects(pack_id: PackId, length: float, cuts: list[float], markers: Markers,
-             chorus_starts: list[float]) -> list[Effect]:
+def _effects(pack_id: PackId, length: float, shake_at: list[float], transition_at: list[float],
+             markers: Markers, chorus_starts: list[float]) -> list[Effect]:
     pack = PACKS[pack_id]
-    hits: list[float] = [0.0] + cuts  # every cut already carries a punch-in / transition
     out: list[tuple[float, EffectType, float, float]] = []
+    for t in shake_at:  # the beat-3 cut of each double-cut bar
+        if t + SHAKE_DURATION <= length + EPS:
+            out.append((t, "shake", SHAKE_DURATION, SHAKE_INTENSITY))
+    hits: list[float] = [0.0] + transition_at + [x[0] for x in out]  # one hit per beat
 
     # One hit per beat: two hits (cut, beat effect, shake) are at least one beat apart.
     gaps = [b - a for a, b in zip(markers.beats, markers.beats[1:])]
@@ -447,7 +466,9 @@ def build_project(*, job_id: str, clip_id: str, plan: ClipPlan, song: SongAnalys
                   ai_pick: bool, colors: Colors | None = None) -> Project:
     s, e = fit_window(song, plan.start, plan.length)
     length = round(e - s, 6)
-    cuts = cut_times(song, s, e, plan.style, song.sections)
+    plan_cuts = cut_plan(song, s, e, plan.style, song.sections)
+    cuts = [t for t, _ in plan_cuts]
+    kinds = ["start"] + [k for _, k in plan_cuts]
     bounds = [0.0] + cuts + [length]
     slots = [b - a for a, b in zip(bounds, bounds[1:])]
     if colors is None:
@@ -455,8 +476,17 @@ def build_project(*, job_id: str, clip_id: str, plan: ClipPlan, song: SongAnalys
     picks = _fill(slots, shots, footage_durations, colors, seed) if shots else []
     p = PACKS[pack]
     placements = []
+    double_n = 0
+    shake_at: list[float] = []
     for i, (pick, t, slot) in enumerate(zip(picks, bounds, slots)):
-        transition = "none" if i == 0 else p.transitions[(i - 1) % len(p.transitions)]
+        # The double-cut bars carry the energy: shake on the beat-3 cut, a transition on the beat-4 cut.
+        transition = "none"
+        if kinds[i] == "b3" and p.shake_on_double:
+            shake_at.append(t)
+        if kinds[i] == "b4":
+            if p.transitions:
+                transition = p.transitions[double_n % len(p.transitions)]
+            double_n += 1
         placements.append(ShotPlacement(
             id=f"s{i + 1}", shot_ref=pick.ref, clip_t=t, length=slot,
             footage=f"proxies/{pick.shot.footage}", footage_start=pick.start,
@@ -474,7 +504,9 @@ def build_project(*, job_id: str, clip_id: str, plan: ClipPlan, song: SongAnalys
         job_id=job_id, clip_id=clip_id, song_start=s, length=length,
         part=plan.part, style=plan.style, pack=pack, look=look, seed=seed,
         caption_style=caption_style or CaptionStyle(), adjustment=LOOKS[look].model_copy(),
-        shots=placements, effects=_effects(pack, length, cuts, markers, chorus_starts),
+        shots=placements, effects=_effects(pack, length, shake_at,
+                                           [x.clip_t for x in placements if x.transition_in != "none"],
+                                           markers, chorus_starts),
         captions=build_lines(words, s, e), audio=audio, markers=markers,
         meta=Meta(reason=plan.reason, tiktok_caption=plan.tiktok_caption, ai_pick=ai_pick, edited_by="ai"),
     )

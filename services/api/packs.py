@@ -6,26 +6,27 @@ from models import Adjustment, EffectType, LookId, PackId, Transition
 
 
 class Pack(BaseModel):
-    punch: float                      # punch-in strength on every cut (0 = none)
-    transitions: list[Transition]     # cycled per cut
-    beat_effects: list[EffectType]    # alternated on snares inside choruses, at most one per bar
+    punch: float                      # punch-in strength on every cut (0 = none: no bounce)
+    transitions: list[Transition]     # cycled over the beat-4 cuts of the double-cut bars
+    beat_effects: list[EffectType]    # on chorus snares, at most once every 4 bars
     build_zoom: bool                  # slow zoom-in over the 2–4 s before a chorus
     shake_on_vocal_peaks: bool
+    shake_on_double: bool = False     # shake on the beat-3 cut of each double-cut bar
 
 
 PACKS: dict[PackId, Pack] = {
-    # Don't overuse effects (label feedback, 12 Dec): no punch-in "bounce" on cuts, no shake.
-    # punch: a zoom transition every 4th cut, build-up zoom before a chorus
-    "punch": Pack(punch=0.0, transitions=["zoom", "none", "none", "none"], beat_effects=[],
-                  build_zoom=True, shake_on_vocal_peaks=False),
-    # flash / whip: a flash or whip every 4th cut, a rare flash/whip on a chorus snare (once every 4 bars)
-    "flash": Pack(punch=0.0, transitions=["flash", "none", "none", "none", "whip", "none", "none", "none"],
-                  beat_effects=["flash", "whip"], build_zoom=False, shake_on_vocal_peaks=False),
-    # smooth / cinematic: straight cuts, the build-up zoom carries the energy
-    "cinematic": Pack(punch=0.0, transitions=["none"], beat_effects=[],
+    # No punch-in "bounce" on cuts (label feedback, 12 Dec). The double-cut bars carry the energy.
+    # punch: zoom transition + shake in every double bar, build-up zoom before a chorus
+    "punch": Pack(punch=0.0, transitions=["zoom"], beat_effects=[],
+                  build_zoom=True, shake_on_vocal_peaks=False, shake_on_double=True),
+    # flash / whip: flash and whip alternating + shake in the double bars, a rare flash/whip on a chorus snare
+    "flash": Pack(punch=0.0, transitions=["flash", "whip"], beat_effects=["flash", "whip"],
+                  build_zoom=False, shake_on_vocal_peaks=False, shake_on_double=True),
+    # smooth / cinematic: a zoom on every other double bar, no shake, the build-up zoom carries the energy
+    "cinematic": Pack(punch=0.0, transitions=["zoom", "none"], beat_effects=[],
                       build_zoom=True, shake_on_vocal_peaks=False),
-    # minimal: clean cuts only
-    "minimal": Pack(punch=0.0, transitions=["none"], beat_effects=[],
+    # minimal: straight cuts (the double cuts still give it rhythm)
+    "minimal": Pack(punch=0.0, transitions=[], beat_effects=[],
                     build_zoom=False, shake_on_vocal_peaks=False),
 }
 
