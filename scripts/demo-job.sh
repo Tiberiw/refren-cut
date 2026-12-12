@@ -6,6 +6,18 @@ cd "$(dirname "$0")/.."
 song=$(ls library/songs | head -1)
 lyrics="${song%.*}.txt"
 args=(-F clip_length=30 --form-string "library_song=$song" --form-string "library_lyrics=$lyrics")
+# TikTok benchmark (Romanian pop, RO): cached for 24 h, so this is instant after the first scan (~3-5 min).
+bench=$(curl -sf -m 30 -H 'Content-Type: application/json' -d '{"query":"#muzicaromaneasca #popromanesc #muzicanoua","country":"RO"}' \
+  localhost:8000/benchmark | python3 -c 'import sys,json;print(json.load(sys.stdin)["id"])' || true)
+if [ -n "$bench" ]; then
+  for _ in $(seq 1 60); do
+    bst=$(curl -s -m 5 localhost:8000/benchmark/$bench | python3 -c 'import sys,json;d=json.load(sys.stdin);print(d["status"], d["message"])' || echo "?")
+    echo "  TikTok benchmark: $bst"
+    case "$bst" in done*|failed*) break;; esac
+    sleep 10
+  done
+  args+=(--form-string "benchmark_id=$bench")
+fi
 for f in library/footage/*.mp4; do args+=(--form-string "library_footage=$(basename "$f")"); done
 job=$(curl -sf -m 120 "${args[@]}" localhost:8000/jobs | python3 -c 'import sys,json;print(json.load(sys.stdin)["job_id"])')
 echo "Demo job $job started ($song, $(ls library/footage/*.mp4 | wc -l) footage files). Waiting …"

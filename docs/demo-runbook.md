@@ -11,7 +11,7 @@ The live demo runs on this laptop. Three browser tabs show three phases of the a
    ```
    - The API runs **without auto-reload** (`fastapi run`), so editing a file won't restart it and wipe the jobs. Finished jobs are also saved to `out/<job>/job.pkl` and come back after a restart.
    - Logs: `out/demo-logs/`.
-2. Make the demo job:
+2. Make the demo job (it runs the TikTok benchmark first; `APIFY_TOKEN` or `APIFY_API_KEY` must be in `.env`):
    ```bash
    scripts/demo-job.sh
    ```
@@ -23,6 +23,8 @@ The live demo runs on this laptop. Three browser tabs show three phases of the a
 4. Set the browser zoom so each tab fits the projector (Ctrl + / Ctrl −). Turn off notifications. Unmute.
 
 ## During the demo
+
+- **TikTok benchmark:** on New job, tick **Benchmark against TikTok** before Generate. The default search is Romanian pop (`#muzicaromaneasca #popromanesc #muzicanoua`, RO) and is already cached by `demo-job.sh`, so it shows "Benchmarked against N TikToks" at once. The Results tab shows "What's winning on TikTok".
 
 - **0:00:** Tab 1, press **Generate**. A live job runs in the background while you talk (about 3–5 minutes with the cache warm).
   - Only one job runs at a time, so the demo job must be finished before this.
