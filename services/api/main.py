@@ -1,0 +1,168 @@
+"""HTTP API: create jobs, report progress, serve files."""
+
+import json
+import shutil
+from pathlib import Path
+from typing import Annotated
+
+from fastapi import BackgroundTasks, FastAPI, Form, HTTPException, UploadFile
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse
+from pydantic import ValidationError
+
+import config
+import jobs
+import lyrics as lyrics_mod
+from models import CaptionStyle, JobView
+
+SONG_TYPES = {".wav", ".mp3"}
+FOOTAGE_TYPES = {".mp4", ".mov"}
+
+app = FastAPI(title="Refrencut API")
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["http://localhost:3000"],
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+
+async def start_pipeline(job: jobs.Job) -> None:
+    """Replaced by pipeline.run_job once the pipeline exists (Task 16)."""
+    return None
+
+
+def _bad(msg: str, code: int = 400) -> HTTPException:
+    return HTTPException(status_code=code, detail=msg)
+
+
+def _safe_child(folder: Path, name: str) -> Path:
+    """Resolve `name` inside `folder`, refusing anything that escapes it."""
+    p = (folder / name).resolve()
+    if folder.resolve() not in p.parents:
+        raise _bad(f"Invalid file name: {name}")
+    return p
+
+
+def _parse_caption_style(raw: str | None) -> CaptionStyle:
+    if not raw:
+        return CaptionStyle()
+    try:
+        return CaptionStyle(**json.loads(raw))
+    except (ValidationError, json.JSONDecodeError, TypeError) as e:
+        msg = "; ".join(err["msg"] for err in e.errors()) if isinstance(e, ValidationError) else str(e)
+        raise _bad(f"Invalid caption style: {msg}", 422) from e
+
+
+@app.post("/jobs")
+async def create_job(
+    background: BackgroundTasks,
+    clip_length: Annotated[int, Form()],
+    song: UploadFile | None = None,
+    lyrics: Annotated[str | None, Form()] = None,
+    lyrics_file: UploadFile | None = None,
+    footage: list[UploadFile] | None = None,
+    caption_style: Annotated[str | None, Form()] = None,
+    library_song: Annotated[str | None, Form()] = None,
+    library_lyrics: Annotated[str | None, Form()] = None,
+    library_footage: Annotated[list[str] | None, Form()] = None,
+) -> dict:
+    lo, hi = config.LIMITS["user_length"]
+    if not lo <= clip_length <= hi:
+        raise _bad(f"Clip length must be between {lo} and {hi} seconds", 422)
+    style = _parse_caption_style(caption_style)
+    if jobs.running():
+        raise _bad("A job is already running. Wait for it to finish.", 409)
+
+    # --- collect inputs (uploads, or names from library/) ---
+    lib = config.LIBRARY
+    if library_song:
+        song_src = _safe_child(lib / "songs", library_song)
+        song_name, song_bytes = song_src.name, None
+    elif song:
+        song_name, song_bytes, song_src = song.filename or "", await song.read(), None
+    else:
+        raise _bad("Add a song (.wav or .mp3)")
+    if Path(song_name).suffix.lower() not in SONG_TYPES:
+        raise _bad("The song must be a .wav or .mp3 file")
+
+    if lyrics and lyrics.strip():
+        lyrics_text = lyrics
+    elif lyrics_file:
+        lyrics_text = (await lyrics_file.read()).decode("utf-8-sig")
+    elif library_lyrics:
+        lyrics_text = _safe_child(lib / "lyrics", library_lyrics).read_text(encoding="utf-8-sig")
+    else:
+        lyrics_text = ""
+    if not lyrics_text.strip():
+        raise _bad("Add the song's lyrics")
+
+    footage_items: list[tuple[str, bytes | None, Path | None]] = []
+    for name in library_footage or []:
+        p = _safe_child(lib / "footage", name)
+        footage_items.append((p.name, None, p))
+    for f in footage or []:
+        footage_items.append((f.filename or "", await f.read(), None))
+    if not footage_items:
+        raise _bad("Add at least one footage file (.mp4 or .mov)")
+    for name, _, _ in footage_items:
+        if Path(name).suffix.lower() not in FOOTAGE_TYPES:
+            raise _bad(f"Footage must be .mp4 or .mov: {name}")
+
+    # --- save to data/<job_id>/ ---
+    job = jobs.create_job(clip_length=clip_length, caption_style=style)
+    d = config.DATA / job.id
+    (d / "footage").mkdir(parents=True)
+    song_dst = d / f"song{Path(song_name).suffix.lower()}"
+    if song_src:
+        shutil.copyfile(song_src, song_dst)
+    else:
+        song_dst.write_bytes(song_bytes or b"")
+    (d / "lyrics.txt").write_text(lyrics_mod.normalise(lyrics_text), encoding="utf-8")
+    for name, body, src in footage_items:
+        dst = d / "footage" / Path(name).name
+        if src:
+            shutil.copyfile(src, dst)
+        else:
+            dst.write_bytes(body or b"")
+
+    background.add_task(start_pipeline, job)
+    return {"job_id": job.id}
+
+
+@app.get("/jobs/{job_id}", response_model=JobView)
+def get_job(job_id: str) -> JobView:
+    job = jobs.get(job_id)
+    if not job:
+        raise _bad("Job not found", 404)
+    return jobs.view(job)
+
+
+@app.get("/library")
+def library() -> dict:
+    def names(sub: str) -> list[str]:
+        folder = config.LIBRARY / sub
+        return sorted(p.name for p in folder.iterdir() if p.is_file()) if folder.is_dir() else []
+
+    return {"songs": names("songs"), "lyrics": names("lyrics"), "footage": names("footage")}
+
+
+@app.get("/fonts.json")
+def fonts_json() -> FileResponse:
+    return FileResponse(config.FONTS / "fonts.json")
+
+
+@app.get("/fonts/{name}")
+def font_file(name: str) -> FileResponse:
+    p = _safe_child(config.FONTS, name)
+    if not p.is_file():
+        raise _bad("Font not found", 404)
+    return FileResponse(p)
+
+
+@app.get("/files/{job_id}/{path:path}")
+def job_file(job_id: str, path: str) -> FileResponse:
+    p = _safe_child(config.OUT / job_id, path)
+    if not p.is_file():
+        raise _bad("File not found", 404)
+    return FileResponse(p)

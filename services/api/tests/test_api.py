@@ -1,0 +1,182 @@
+import json
+
+import pytest
+from fastapi.testclient import TestClient
+
+import config
+import jobs
+import main
+
+
+@pytest.fixture
+def paths(tmp_path, monkeypatch):
+    monkeypatch.setattr(config, "DATA", tmp_path / "data")
+    monkeypatch.setattr(config, "OUT", tmp_path / "out")
+    monkeypatch.setattr(config, "LIBRARY", tmp_path / "library")
+    return tmp_path
+
+
+@pytest.fixture
+def client(paths, monkeypatch):
+    jobs.reset()
+
+    async def no_pipeline(job):
+        return None
+
+    monkeypatch.setattr(main, "start_pipeline", no_pipeline)
+    return TestClient(main.app)
+
+
+def post_job(client, *, song=("song.wav", b"RIFF"), lyrics="Ține-mă aproape\nTonight we dance",
+             footage=(("clip.mp4", b"\x00"),), clip_length=30, caption_style=None, data=None):
+    files = [("song", (song[0], song[1]))] if song else []
+    files += [("footage", (name, body)) for name, body in footage]
+    form = {"clip_length": str(clip_length)}
+    if lyrics is not None:
+        form["lyrics"] = lyrics
+    if caption_style is not None:
+        form["caption_style"] = caption_style
+    form.update(data or {})
+    return client.post("/jobs", data=form, files=files)
+
+
+def test_create_job_saves_inputs_and_returns_id(client, paths):
+    r = post_job(client)
+    assert r.status_code == 200
+    jid = r.json()["job_id"]
+    d = paths / "data" / jid
+    assert (d / "song.wav").read_bytes() == b"RIFF"
+    assert (d / "lyrics.txt").read_text(encoding="utf-8").startswith("Ține-mă")
+    assert (d / "footage" / "clip.mp4").exists()
+
+
+def test_accepts_mov_footage(client):
+    assert post_job(client, footage=(("IMG_0001.MOV", b"\x00"),)).status_code == 200
+
+
+def test_rejects_wrong_song_type(client):
+    r = post_job(client, song=("a.flac", b"x"))
+    assert r.status_code == 400
+    assert "song" in r.json()["detail"].lower()
+
+
+def test_rejects_wrong_footage_type(client):
+    r = post_job(client, footage=(("a.avi", b"x"),))
+    assert r.status_code == 400
+    assert "footage" in r.json()["detail"].lower()
+
+
+def test_rejects_missing_footage(client):
+    assert post_job(client, footage=()).status_code == 400
+
+
+def test_rejects_empty_lyrics(client):
+    assert post_job(client, lyrics="   ").status_code == 400
+
+
+def test_rejects_clip_length_outside_20_40(client):
+    assert post_job(client, clip_length=45).status_code == 422
+    assert post_job(client, clip_length=15).status_code == 422
+
+
+def test_rejects_unknown_font(client):
+    r = post_job(client, caption_style='{"font": "Comic Sans"}')
+    assert r.status_code == 422
+    assert "Comic Sans" in json.dumps(r.json())
+
+
+def test_second_job_while_running_is_409(client):
+    assert post_job(client).status_code == 200
+    r = post_job(client)
+    assert r.status_code == 409
+    assert "already running" in r.json()["detail"]
+
+
+def test_new_job_allowed_after_previous_done(client):
+    jid = post_job(client).json()["job_id"]
+    jobs.get(jid).status = "done"
+    assert post_job(client).status_code == 200
+
+
+def test_lyrics_normalised_to_comma_below(client, paths):
+    jid = post_job(client, lyrics="Ţine-mă aşa\nŞi ŢARA").json()["job_id"]
+    assert (paths / "data" / jid / "lyrics.txt").read_text(encoding="utf-8") == "Ține-mă așa\nȘi ȚARA"
+
+
+def test_lyrics_file_used_when_no_text(client, paths):
+    files = [("song", ("s.mp3", b"ID3")), ("footage", ("c.mp4", b"\x00")),
+             ("lyrics_file", ("l.txt", "Ţara mea".encode("utf-8")))]
+    r = client.post("/jobs", data={"clip_length": "30"}, files=files)
+    assert r.status_code == 200
+    assert (paths / "data" / r.json()["job_id"] / "lyrics.txt").read_text(encoding="utf-8") == "Țara mea"
+
+
+def test_job_view_shape(client):
+    jid = post_job(client, caption_style='{"font": "Anton", "highlight": "#39FF14"}').json()["job_id"]
+    v = client.get(f"/jobs/{jid}").json()
+    assert [s["key"] for s in v["steps"]] == ["song", "lyrics", "footage", "plan", "render", "judge"]
+    assert v["steps"][0]["label"] == "Analysing song"
+    assert v["status"] == "analysing"
+    assert v["caption_style"]["font"] == "Anton"
+    assert v["caption_style"]["highlight"] == "#39FF14"
+    assert v["clips"] == []
+
+
+def test_unknown_job_is_404(client):
+    assert client.get("/jobs/nope").status_code == 404
+
+
+def test_log_appends_plain_lines(client):
+    jid = post_job(client).json()["job_id"]
+    jobs.log(jobs.get(jid), "Chorus found at 0:47")
+    log = client.get(f"/jobs/{jid}").json()["log"]
+    assert log[-1]["msg"] == "Chorus found at 0:47"
+    assert log[-1]["t"] >= 0
+
+
+@pytest.fixture
+def library(paths):
+    lib = paths / "library"
+    (lib / "songs").mkdir(parents=True)
+    (lib / "lyrics").mkdir()
+    (lib / "footage").mkdir()
+    (lib / "songs" / "demo.wav").write_bytes(b"RIFF")
+    (lib / "lyrics" / "demo.txt").write_text("Ţine-mă", encoding="utf-8")
+    (lib / "footage" / "a.mp4").write_bytes(b"\x00")
+    (lib / "footage" / "b.mov").write_bytes(b"\x00")
+    return lib
+
+
+def test_library_lists_files(client, library):
+    v = client.get("/library").json()
+    assert v == {"songs": ["demo.wav"], "lyrics": ["demo.txt"], "footage": ["a.mp4", "b.mov"]}
+
+
+def test_library_job_uses_library_files(client, library, paths):
+    form = {"clip_length": "30", "library_song": "demo.wav", "library_lyrics": "demo.txt",
+            "library_footage": ["a.mp4", "b.mov"]}
+    r = client.post("/jobs", data=form)
+    assert r.status_code == 200
+    d = paths / "data" / r.json()["job_id"]
+    assert (d / "song.wav").exists()
+    assert (d / "lyrics.txt").read_text(encoding="utf-8") == "Ține-mă"
+    assert sorted(p.name for p in (d / "footage").iterdir()) == ["a.mp4", "b.mov"]
+
+
+def test_library_rejects_path_escape(client, library):
+    r = client.post("/jobs", data={"clip_length": "30", "library_song": "../secret.wav",
+                                   "library_lyrics": "demo.txt", "library_footage": ["a.mp4"]})
+    assert r.status_code == 400
+
+
+def test_files_served_from_out(client, paths):
+    jid = post_job(client).json()["job_id"]
+    (paths / "out" / jid / "proxies").mkdir(parents=True)
+    (paths / "out" / jid / "proxies" / "clip.mp4").write_bytes(b"video")
+    assert client.get(f"/files/{jid}/proxies/clip.mp4").content == b"video"
+    assert client.get(f"/files/{jid}/../../secret").status_code in (400, 404)
+
+
+def test_fonts_served(client):
+    assert client.get("/fonts.json").json()["fonts"][0]["family"]
+    assert client.get("/fonts/Poppins-ExtraBold.ttf").status_code == 200
