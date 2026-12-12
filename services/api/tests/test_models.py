@@ -38,3 +38,17 @@ def test_limits_loaded():
 def test_font_pool_has_playwrite_and_poppins():
     assert "Poppins ExtraBold" in FONT_POOL
     assert FONT_POOL["Playwrite RO"]["file"] == "PlaywriteRO-VF.ttf"
+
+
+def test_chat_answer_parses_flat_ops():
+    from models import ChatAnswer, ChatRequest
+    a = ChatAnswer.model_validate_json(
+        '{"why": "w", "reply": "Done.", "ops": [{"clip": "c2", "op": "set_style", "value": "calm"},'
+        ' {"clip": "all", "op": "swap_shot", "at": 3.5, "tags": ["crowd"], "count": 2}]}')
+    assert a.ops[0].value == "calm" and a.ops[1].at == 3.5 and a.ops[1].tags == ["crowd"]
+    assert a.ops[1].avoid_tags == [] and a.ops[0].key is None
+    with pytest.raises(ValidationError):
+        ChatAnswer.model_validate({"reply": "x", "ops": [{"clip": "c1", "op": "explode"}]})
+    with pytest.raises(ValidationError):
+        ChatRequest(message="")
+    assert ChatRequest(message="hi").target == "all"

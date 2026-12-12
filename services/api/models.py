@@ -320,6 +320,56 @@ class PlanSet(BaseModel):
     clips: list[ClipPlan]
 
 
+# ---------- clip chat (POST /jobs/{id}/chat) ----------
+
+ChatOpName = Literal["move_moment", "set_length", "set_style", "set_pack", "set_look", "adjust", "toggle_effect",
+                     "set_fade", "set_transition", "swap_shot", "set_caption_style", "set_tiktok_caption",
+                     "make_variant"]
+
+
+class ChatOp(BaseModel):
+    """One edit the chat asks for. `value` is always text (Gemini schemas handle one type best); code parses it."""
+    clip: str                       # a clip id, or "all" (every clip of the message's target)
+    op: ChatOpName
+    value: str | None = None
+    key: str | None = None
+    at: float | None = None         # clip seconds (set_transition, swap_shot); None = every cut / by tags
+    tags: list[str] = []
+    avoid_tags: list[str] = []
+    count: int | None = None
+
+
+class ChatAnswer(BaseModel):
+    why: str = ""
+    reply: str
+    ops: list[ChatOp] = []
+
+
+class ChatTurn(BaseModel):
+    role: Literal["user", "ai"]
+    text: str
+
+
+class ChatRequest(BaseModel):
+    message: str = Field(min_length=1, max_length=2000)
+    target: str = "all"             # "all" or a clip id
+    history: list[ChatTurn] = []
+    at: float | None = None         # the paused time of the target clip, if any
+
+
+class ChatClipResult(BaseModel):
+    clip_id: str
+    version: int | None = None
+    previous_version: int | None = None
+    applied: list[str] = []
+    failed: list[str] = []
+
+
+class ChatResponse(BaseModel):
+    reply: str
+    results: list[ChatClipResult] = []
+
+
 # ---------- job view (GET /jobs/{id}) ----------
 
 StepKey = Literal["trends", "song", "lyrics", "footage", "plan", "render", "judge"]
