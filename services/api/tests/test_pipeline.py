@@ -65,7 +65,8 @@ def fake_services(calls: Calls, *, llm_answers=None, render_fails=(), align_fail
         calls.built.append(kw)
         p = Project.model_validate(json.loads(FIXTURE.read_text(encoding="utf-8")))
         from models import Visual
-        return p.model_copy(update={"visual": None if kw["shots"] else Visual(style="A"),
+        frame = {} if kw["shots"] else {"width": 1920, "height": 1080}
+        return p.model_copy(update={**frame, "visual": None if kw["shots"] else Visual(style="A"),
                                     "job_id": kw["job_id"], "clip_id": kw["clip_id"], "length": kw["plan"].length,
                                     "part": kw["plan"].part, "pack": kw["pack"], "look": kw["look"],
                                     "caption_style": kw["caption_style"],
@@ -662,3 +663,8 @@ def test_under_20s_of_footage_makes_the_generated_visualizer_without_watching_it
     assert watched == [] and made == [1]
     assert all(b["shots"] == [] for b in calls.built)
     assert any("Less than 20 s of footage" in l.msg for l in v.log)
+
+
+def test_clip_cards_know_the_video_size(job, paths):
+    pipeline.run_job_sync(job, fake_services(Calls(), footage_seconds=6.0))  # 12 s: the 16:9 visualizer
+    assert all((c.width, c.height) == (1920, 1080) for c in jobs.view(job).clips)

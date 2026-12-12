@@ -484,6 +484,7 @@ def _run(job: jobs.Job, s: Services) -> None:
                                          if generated else {}))
             if symbol_meta and project.visual is not None:
                 project.visual.symbol = "symbol.png"
+            clip.width, clip.height = project.width, project.height
             cdir = out / cid
             cdir.mkdir(parents=True, exist_ok=True)
             text = project.model_dump_json(indent=1)

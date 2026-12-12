@@ -235,7 +235,25 @@ def library() -> dict:
         folder = config.LIBRARY / sub
         return sorted(p.name for p in folder.iterdir() if p.is_file()) if folder.is_dir() else []
 
-    return {"songs": names("songs"), "lyrics": names("lyrics"), "footage": names("footage")}
+    footage = names("footage")
+    return {"songs": names("songs"), "lyrics": names("lyrics"), "footage": footage,
+            "footage_seconds": {n: _footage_seconds(config.LIBRARY / "footage" / n) for n in footage}}
+
+
+_SECONDS: dict[tuple[str, int, int], float] = {}
+
+
+def _footage_seconds(p: Path) -> float:
+    """A library clip's length (for the New job form's under-20 s warning), remembered per file version."""
+    from analysis import media
+    st = p.stat()
+    key = (str(p), st.st_size, int(st.st_mtime))
+    if key not in _SECONDS:
+        try:
+            _SECONDS[key] = round(float(media.probe_duration(p)), 2)
+        except Exception:  # noqa: BLE001 - an unreadable file counts as no footage
+            _SECONDS[key] = 0.0
+    return _SECONDS[key]
 
 
 @app.get("/library/lyrics/{name}")

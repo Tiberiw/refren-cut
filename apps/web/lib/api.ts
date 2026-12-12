@@ -30,6 +30,8 @@ export interface ClipView {
   reason: string;
   tiktok_caption: string;
   variant_of: string | null;
+  width?: number; // the video's size: 1920x1080 for the generated visualizer
+  height?: number;
 }
 
 export interface JobView {
@@ -105,7 +107,8 @@ export function getDemo(): Promise<{ job_id: string | null }> {
   return request("/demo");
 }
 
-export function getLibrary(): Promise<{ songs: string[]; lyrics: string[]; footage: string[] }> {
+export function getLibrary(): Promise<{ songs: string[]; lyrics: string[]; footage: string[];
+                                       footage_seconds?: Record<string, number> }> {
   return request("/library");
 }
 

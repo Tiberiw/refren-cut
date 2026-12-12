@@ -267,6 +267,8 @@ class ClipView(BaseModel):
     reason: str = ""
     tiktok_caption: str = ""
     variant_of: str | None = None
+    width: int = 1080  # the video's size: 1920x1080 for the generated visualizer
+    height: int = 1920
 
 
 class JobView(BaseModel):

@@ -145,7 +145,15 @@ def library(paths):
 
 def test_library_lists_files(client, library):
     v = client.get("/library").json()
-    assert v == {"songs": ["demo.wav"], "lyrics": ["demo.txt"], "footage": ["a.mp4", "b.mov"]}
+    assert {k: v[k] for k in ("songs", "lyrics", "footage")} == {
+        "songs": ["demo.wav"], "lyrics": ["demo.txt"], "footage": ["a.mp4", "b.mov"]}
+
+
+def test_library_gives_each_footage_files_length(client, library, monkeypatch):
+    """The New job form warns under 20 s of footage, so it needs the library clips' lengths."""
+    from analysis import media
+    monkeypatch.setattr(media, "probe_duration", lambda p: {"a.mp4": 7.5}.get(p.name, 0.0))
+    assert client.get("/library").json()["footage_seconds"] == {"a.mp4": 7.5, "b.mov": 0.0}
 
 
 def test_library_job_uses_library_files(client, library, paths):
