@@ -1,0 +1,33 @@
+@import "tailwindcss";
+
+/* Design system: docs/web_video_editor_ui_color_system.md. Use only these tokens in components. */
+@theme {
+  --color-void: #0b0b0e;       /* behind the 9:16 stage, app background, toggle tracks */
+  --color-panel: #121217;      /* side panels, inspector, timeline, drop zones */
+  --color-surface: #1a1a22;    /* header, cards, thumbnails, timeline blocks, active pills */
+  --color-control: #24242e;    /* inactive pills, slider tracks, secondary icon buttons */
+  --color-subtle: #2c2c38;     /* 1px dividers, unselected borders, grid lines */
+  --color-primary: #f4f4f6;    /* labels, icons, timecodes */
+  --color-muted: #8a8a98;      /* inactive labels, metadata */
+  --color-purple: #6e3aff;     /* active tool, active pill border, waveform */
+  --color-blue: #1e40af;       /* playhead, slider fill, curve stroke */
+  --color-yellow: #ffd60a;     /* precision highlights only */
+  --color-thumb-off: #6e6e7a;  /* toggle thumb when off */
+  --color-waveform: rgb(110 58 255 / 0.45);
+
+  --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+}
+
+@utility bg-grad-export {
+  background-image: linear-gradient(135deg, #6e3aff 0%, #1e40af 100%);
+}
+
+@utility tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+html,
+body {
+  background: var(--color-void);
+  color: var(--color-primary);
+}
