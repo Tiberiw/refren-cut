@@ -278,3 +278,28 @@ def test_a_scan_measures_every_downloaded_video(out):
 
     got = finish(benchmark.start("#a", services=with_measure))
     assert got.brief.n_measured == 12
+
+
+# ---------- trend match ----------
+
+PROFILE = {"cuts_per_s": 2.0, "on_beat": 0.9, "hook_s": 0.5, "duration": 20.0}
+
+
+def test_trend_match_is_100_for_a_clip_cut_like_the_winners():
+    ours = Measures(duration=20.0, cuts=40, cuts_per_s=2.0, on_beat=0.9, hook_s=0.5)
+    pct, lines = benchmark.trend_match(ours, PROFILE)
+    assert pct == 100
+    assert "Cuts per second: ours 2.0, winners 2.0" in lines
+
+
+def test_trend_match_drops_with_each_difference():
+    slow = Measures(duration=20.0, cuts=10, cuts_per_s=1.0, on_beat=0.9, hook_s=0.5)
+    off_beat = Measures(duration=20.0, cuts=10, cuts_per_s=1.0, on_beat=0.4, hook_s=3.0)
+    a, _ = benchmark.trend_match(slow, PROFILE)
+    b, _ = benchmark.trend_match(off_beat, PROFILE)
+    assert 100 > a > b >= 0
+
+
+def test_trend_match_without_a_profile_is_none():
+    ours = Measures(duration=20.0, cuts=40, cuts_per_s=2.0)
+    assert benchmark.trend_match(ours, {}) is None

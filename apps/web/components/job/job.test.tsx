@@ -196,3 +196,17 @@ describe("TrendsPanel", () => {
     expect(screen.queryByText("What's winning on TikTok")).toBeNull();
   });
 });
+
+
+describe("ClipCard trend match", () => {
+  it("shows the trend match when the clip has one", () => {
+    render(<ClipCard jobId="j" clip={clip("c1", { score: 8.1, trend_match: 82 })} rank={1} onEdit={noop}
+                     onVariant={noop} />);
+    expect(screen.getByText("Trend match 82%")).toBeTruthy();
+  });
+
+  it("shows nothing without one", () => {
+    render(<ClipCard jobId="j" clip={clip("c1")} rank={1} onEdit={noop} onVariant={noop} />);
+    expect(screen.queryByText(/Trend match/)).toBeNull();
+  });
+});

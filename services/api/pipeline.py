@@ -52,6 +52,8 @@ class Services:
     analyse_footage_batch: Callable[..., list[tuple[list[Shot], str]]] | None = None
     # small copy of a rendered clip (with sound) that the judge watches instead of the full MP4
     make_judge_copy: Callable[[Path, Path], Path] | None = None
+    # code measurements of a rendered clip (measure.py), compared with the TikTok benchmark's winners
+    measure: Callable[[Path], Any] | None = None
     # no footage: the lyric-derived symbol (llm, lyrics, out_dir, debug_dir) → metadata | None (tasks/visualizer.md)
     make_symbol: Callable[..., dict | None] | None = None
 
@@ -74,6 +76,7 @@ def real_services() -> Services:
     import project
     import render
     from llm import GeminiLlm
+    import measure
 
     return Services(
         llm=GeminiLlm(),
@@ -87,7 +90,7 @@ def real_services() -> Services:
         assign_pack=packs.assign, looks=lambda: packs.LOOKS,
         build_project=project.build_project, render_clip=render.render_clip,
         analyse_footage_file=footage.analyse_file, make_analysis_copy=media.analysis_copy,
-        analyse_footage_batch=footage.analyse_batch, make_judge_copy=media.judge_copy,
+        analyse_footage_batch=footage.analyse_batch, make_judge_copy=media.judge_copy, measure=measure.measure,
         make_symbol=symbol.make_symbol,
     )
 
@@ -495,9 +498,23 @@ def _run(job: jobs.Job, s: Services) -> None:
                 watch = s.make_judge_copy(cdir / "clip.mp4", cdir / "judge.mp4")
             except Exception:  # noqa: BLE001 — the judge watches the full clip instead
                 watch = cdir / "clip.mp4"
-        score, reason = judge_clip(s.llm, watch, _facts(project), debug, clip_id=cid, fallback_reason=fallback,
+        facts, match = _facts(project), None
+        if brief and brief.profile and s.measure is not None:
+            try:
+                ours = s.measure(cdir / "clip.mp4")
+                tm = benchmark.trend_match(ours, brief.profile) if ours else None
+            except Exception:  # noqa: BLE001 — no trend match, the judge's score stands
+                tm = None
+            if tm:
+                match, lines = tm
+                facts["trend_match"] = {"percent": match, "ours_vs_winners": lines}
+        score, reason = judge_clip(s.llm, watch, facts, debug, clip_id=cid, fallback_reason=fallback,
                                    trends=trends)
-        clip.score, clip.reason = score, reason
+        if score is not None and match is not None:
+            score = round(0.7 * score + 0.3 * match / 10, 1)   # 30% of the score: cut like this week's winners
+        clip.score, clip.reason, clip.trend_match = score, reason, match
+        if match is not None:
+            jobs.log(job, f"Clip {i + 1} trend match: {match}% vs the TikTok winners")
         jobs.log(job, f"Scored clip {i + 1}: {score:.1f}/10" if score is not None else
                  f"Could not score clip {i + 1}")
 

@@ -78,6 +78,12 @@ export function ClipCard({ jobId, clip, rank, originalRank, onEdit, onVariant, c
       <div className="text-xs text-muted">
         {PART_LABEL[clip.part]}
         {!clip.ai_pick && ` · ${length}`}
+        {clip.trend_match != null && (
+          <span className="ml-2 rounded-full border border-subtle bg-control px-2 py-0.5 text-[11px] text-primary"
+                title="How closely the cut pace, cuts on the beat and hook time follow this week's TikTok winners (measured by code)">
+            Trend match {clip.trend_match}%
+          </span>
+        )}
       </div>
       {!compact && (
         <>

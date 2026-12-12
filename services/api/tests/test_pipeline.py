@@ -721,3 +721,26 @@ def test_a_failed_scan_is_logged_and_the_job_goes_on(job, paths):
     assert _step(job, "trends") == "skipped"
     assert any("TikTok benchmark skipped: APIFY_TOKEN is missing in .env" in line.msg for line in job.log)
     assert job.status == "done"
+
+
+def test_clips_get_a_trend_match_that_counts_in_the_score(job, paths):
+    from models import Measures
+
+    _with_brief(job, paths, brief=BRIEF.model_copy(update={"profile": {"cuts_per_s": 2.0, "on_beat": 0.9,
+                                                                         "hook_s": 0.5, "duration": 30.0}}))
+    calls = Calls()
+    s = fake_services(calls)
+    s.measure = lambda mp4: Measures(duration=30.0, cuts=60, cuts_per_s=2.0, on_beat=0.9, hook_s=0.5)
+    pipeline.run_job_sync(job, s)
+    c1 = job.clips["c1"]
+    assert c1.trend_match == 100
+    assert c1.score == round(0.7 * 6.0 + 0.3 * 10, 1)          # judge said 6.0; 100% trend match
+    assert '"trend_match"' in s.llm.prompts[1]                  # the judge sees the comparison
+
+
+def test_no_benchmark_means_no_trend_match_and_the_judges_score(job):
+    calls = Calls()
+    s = fake_services(calls)
+    s.measure = lambda mp4: (_ for _ in ()).throw(AssertionError("must not measure without a benchmark"))
+    pipeline.run_job_sync(job, s)
+    assert job.clips["c1"].trend_match is None and job.clips["c1"].score == 6.0

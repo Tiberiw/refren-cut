@@ -345,6 +345,7 @@ class ClipView(BaseModel):
     reason: str = ""
     tiktok_caption: str = ""
     variant_of: str | None = None
+    trend_match: int | None = None      # 0–100, vs the TikTok benchmark's winners (code-measured)
 
 
 class JobView(BaseModel):

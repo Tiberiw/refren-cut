@@ -30,6 +30,7 @@ export interface ClipView {
   reason: string;
   tiktok_caption: string;
   variant_of: string | null;
+  trend_match?: number | null; // 0–100 vs the TikTok benchmark's winners
 }
 
 export interface TrendRule {

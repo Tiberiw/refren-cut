@@ -166,6 +166,28 @@ def distil(query: str, country: str, videos: list[TikTokVideo], edits: dict[str,
                       profile=profile if measures else {})
 
 
+def trend_match(ours: Measures, profile: dict[str, float]) -> tuple[int, list[str]] | None:
+    """How closely a clip's measured numbers follow the winners' (0–100), with one line per number.
+    None when there is nothing to compare."""
+    def closeness(key: str, a: float, b: float) -> float:
+        if key == "on_beat":
+            return 1 - min(1.0, 2 * abs(a - b))
+        floor = {"cuts_per_s": 0.2, "hook_s": 1.0}.get(key, 1.0)
+        return 1 - min(1.0, abs(a - b) / max(b, floor))
+
+    parts, lines = [], []
+    for key in PROFILE_KEYS:
+        a, b = getattr(ours, key, None), profile.get(key)
+        if a is None or b is None:
+            continue
+        parts.append(closeness(key, a, b))
+        label, prop = _LABELS[key]
+        lines.append(f"{label}: ours {_fmt(a, prop)}, winners {_fmt(b, prop)}")
+    if not parts:
+        return None
+    return round(100 * sum(parts) / len(parts)), lines
+
+
 def brief_text(b: TrendBrief | None) -> str:
     """The block the planner and judge prompts get as $trends."""
     if b is None:
