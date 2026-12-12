@@ -23,7 +23,15 @@ log = logging.getLogger(__name__)
 
 GENERIC = ("headphone", "microphone", "mic ", "speaker", "vinyl", "record player", "music note", "musical note",
            "neon sign", "abstract shape")
-CACHE_VERSION = "2"  # bump when the prompt changes
+CACHE_VERSION = "3"  # bump when the prompt changes
+
+# Fixed composition rules appended to the model's prompts (tasks/visualizer.md, user feedback on the dark rose).
+SCENE_RULES = (" Widescreen 16:9 landscape (1920x1080). Place the object on the right side, inside 62-95% of the "
+               "width, vertically centred; keep the left 60% calm, dark, empty negative space for lyrics. Dark "
+               "background, the object clearly lit with soft warm light. Nothing creepy, decaying or unsettling. "
+               "No text, no letters.")
+ARTWORK_RULES = (" Widescreen 16:9 landscape (1920x1080), the main subject centred so it can be cropped square. "
+                 "Warm, appealing, well lit. Nothing creepy or unsettling. No text, no letters, no logos.")
 
 
 class SymbolChoice(BaseModel):
@@ -32,6 +40,7 @@ class SymbolChoice(BaseModel):
     symbol: str
     mapping: str
     image_prompt: str
+    artwork_prompt: str = ""
 
     @field_validator("symbol")
     @classmethod
@@ -59,7 +68,7 @@ def gemini_image(prompt: str, dst: Path) -> Path:
         model=config.GEMINI_IMAGE_MODEL,
         contents=prompt,
         config=types.GenerateContentConfig(response_modalities=["IMAGE"],
-                                           image_config=types.ImageConfig(aspect_ratio="1:1")),
+                                           image_config=types.ImageConfig(aspect_ratio="16:9")),
     )
     for cand in resp.candidates or []:
         for part in cand.content.parts or []:
@@ -87,6 +96,7 @@ def make_symbol(llm: Llm, lyrics: str, out_dir: Path, debug_dir: Path, *,
     cache_dir = cache_dir or config.OUT / "cache" / "symbol"
     key = hashlib.sha1(f"{CACHE_VERSION}|{config.GEMINI_IMAGE_MODEL}|{lyrics.strip()}".encode()).hexdigest()[:16]
     cached_img, cached_meta = cache_dir / f"{key}.png", cache_dir / f"{key}.json"
+    cached_art = cache_dir / f"{key}.artwork.png"
     try:
         if cached_img.is_file() and cached_meta.is_file():
             meta = json.loads(cached_meta.read_text(encoding="utf-8"))
@@ -94,11 +104,18 @@ def make_symbol(llm: Llm, lyrics: str, out_dir: Path, debug_dir: Path, *,
             choice = choose_symbol(llm, lyrics, debug_dir)
             log.info("Chosen symbol: %s. %s", choice.symbol, choice.mapping)
             cache_dir.mkdir(parents=True, exist_ok=True)
-            generate(choice.image_prompt, cached_img)
+            generate(choice.image_prompt.strip() + SCENE_RULES, cached_img)
+            try:  # the CD artwork (jewel-case style); without it the case shows the scene image
+                generate((choice.artwork_prompt or choice.image_prompt).strip() + ARTWORK_RULES, cached_art)
+            except Exception as e:  # noqa: BLE001
+                log.warning("No artwork: %s", e)
             meta = {**choice.model_dump(), "image_model": config.GEMINI_IMAGE_MODEL}
             cached_meta.write_text(json.dumps(meta, ensure_ascii=False, indent=1), encoding="utf-8")
         out_dir.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(cached_img, out_dir / "symbol.png")
+        if cached_art.is_file():
+            shutil.copyfile(cached_art, out_dir / "artwork.png")
+            meta = {**meta, "artwork": "artwork.png"}
         (out_dir / "analysis").mkdir(parents=True, exist_ok=True)
         (out_dir / "analysis" / "symbol.json").write_text(json.dumps(meta, ensure_ascii=False, indent=1),
                                                          encoding="utf-8")

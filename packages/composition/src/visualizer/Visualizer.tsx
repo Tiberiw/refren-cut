@@ -7,8 +7,11 @@ import type { Project } from "../types";
 import { beatPulse, impactWords, livePhrases, phraseOpacity, toPhrases, type LivePhrase } from "./lyrics";
 import { makeRain, streakY } from "./rain";
 import { aspectOf, STYLES, type StylePreset } from "./styles";
+import { accentColor, fitSize } from "./fit";
 import { defaultPlacement, lyricZoneFor, symbolBox, symbolMotion, type Placement } from "./symbol";
 import { Grain, MonoBackdrop, ObjectLayer, Streaks, Wash } from "./LayerViews";
+import { LyricColumn } from "./LyricColumn";
+import { blockState, buildBlocks } from "./reveal";
 
 const POP_S = 0.25; // an impact word pops for this long after it is sung
 const LYRIC_SCALE = 1.6; // the lyrics are the centre of a visualizer: bigger than captions
@@ -21,13 +24,16 @@ function wordPop(t: number, start: number): number {
 
 const Phrase: React.FC<{
   live: LivePhrase; style: StylePreset; t: number; width: number; height: number; pulse: number; beatIndex: number;
-  fit: number; onDark: boolean;
-}> = ({ live, style, t, width, height, pulse, beatIndex, fit, onDark }) => {
+  fit: number; onDark: boolean; zoneW: number; seed: number;
+}> = ({ live, style, t, width, height, pulse, fit, onDark, zoneW, seed }) => {
   const k = (Math.min(width, height) / 1080) * fit; // the shorter side: landscape type isn't 1.8× bigger
-  const base = fontEntry(style.font).size * k * style.size * LYRIC_SCALE;
-  const impactSize = fontEntry(style.impactFont).size * k * style.size * LYRIC_SCALE * 1.35;
   const words = live.phrase.words;
   const impact = impactWords(words.map((w) => w.w));
+  // every word fits the zone (judge/user: words ran off the screen); the popped impact word too
+  const base = fitSize(fontEntry(style.font).size * k * style.size * LYRIC_SCALE, words.map((w) => w.w), zoneW);
+  const impactSize = fitSize(fontEntry(style.impactFont).size * k * style.size * LYRIC_SCALE * 1.35,
+                             words.filter((_, j) => impact[j]).map((w) => w.w), zoneW / 1.25);
+  const accent = accentColor(style, seed, live.index);
   const { enter, exit } = live;
   const y = (1 - enter) * 0.08 * height - exit * 0.22 * height; // new phrase rises in, old one moves up and out
   const opacity = phraseOpacity(enter, exit, onDark);
@@ -44,9 +50,7 @@ const Phrase: React.FC<{
         const sung = t >= w.start;
         const isImpact = impact[j];
         const pop = isImpact ? wordPop(t, w.start) : 0;
-        const colour = isImpact
-          ? style.impact[(beatIndex + j) % style.impact.length]
-          : sung ? style.sung : style.text;
+        const colour = isImpact ? accent : sung ? style.sung : style.text;
         const glow = isImpact && style.glow ? (style.glow * k) * (0.7 + 0.6 * pulse) : 0;
         return (
           <span
@@ -84,7 +88,8 @@ const Stage: React.FC<{ project: Project; style: StylePreset; t: number; pulse: 
     <div style={{ position: "absolute", left: zone.x * width, width: zone.w * width, top: zone.y * height }}>
       {live.map((l) => (
         <Phrase key={l.index} live={l} style={style} t={t} width={width} height={height} pulse={pulse}
-                beatIndex={beatIndex} fit={Math.min(1, zone.w / base.w)} onDark={onDark} />
+                beatIndex={beatIndex} fit={Math.min(1, zone.w / base.w)} onDark={onDark} zoneW={zone.w * width}
+                seed={project.seed} />
       ))}
     </div>
   );
@@ -233,6 +238,7 @@ export const Visualizer: React.FC<{ project: Project; fontBase: string; assetBas
   const beatIndex = beats.filter((b) => b <= t).length;
   const rain = project.visual?.rain ?? style.rain;
   const L = style.layers;
+  if (width > height) return <Scene16x9 project={project} style={style} t={t} pulse={pulse} assetBase={assetBase} />;
   const symbol = project.visual?.symbol ?? null;
   const symbolUrl = symbol ? `${assetBase}/${symbol}` : null;
   // the lyric symbol: placed freely (beside/behind), used as an object's artwork or backdrop, or hidden
@@ -284,6 +290,48 @@ export const VisualizerLyrics: React.FC<{ project: Project; fontBase: string }> 
       <AbsoluteFill style={{ transform: `scale(${1 + 0.035 * pulse})` }}>
         <Stage project={project} style={style} t={t} pulse={pulse} beatIndex={beatIndex} placement={null} onDark={false} />
       </AbsoluteFill>
+    </AbsoluteFill>
+  );
+};
+
+/** The generated 16:9 visualizer (tasks/visualizer.md): the lyric column on the left (8-58%), one object on the
+ *  right (62-95%): the generated scene image (its object already sits on the right), the film reel, or the
+ *  jewel case with the generated artwork. A soft dark backing keeps the column readable. */
+const Scene16x9: React.FC<{ project: Project; style: StylePreset; t: number; pulse: number; assetBase: string }> = (
+  { project, style, t, pulse, assetBase },
+) => {
+  const { width } = useVideoConfig();
+  const [broken, setBroken] = React.useState(false); // a missing image hides itself, never fails the render
+  const blocks = useMemo(() => buildBlocks(project.captions), [project.captions]);
+  const L = style.layers;
+  const v = project.visual;
+  const scene = v?.symbol && !broken ? `${assetBase}/${v.symbol}` : null;
+  const artwork = v?.artwork ? `${assetBase}/${v.artwork}` : scene;
+  const behind = v?.placement === "behind";
+  const showScene = scene && !L.object; // the reel or the case is this style's one object
+  const m = symbolMotion(t);
+  const column = <LyricColumn project={project} style={style} t={t} pulse={pulse} />;
+  return (
+    <AbsoluteFill style={{ backgroundColor: style.background, overflow: "hidden" }}>
+      {showScene ? (
+        <AbsoluteFill style={{ opacity: behind ? 0.4 : 1, transform: `translateX(${behind ? -0.32 * width : 0}px) scale(${m.scale})`,
+                               filter: L.backdrop ? "grayscale(1) contrast(1.5) brightness(0.85)" : undefined }}>
+          <Img src={scene} onError={() => setBroken(true)} style={{ width: "100%", height: "100%", objectFit: "cover" }} />
+        </AbsoluteFill>
+      ) : null}
+      {style.specks ? <Specks amount={style.specks} seed={project.seed} t={t} /> : null}
+      {L.object ? <ObjectLayer kind={L.object} t={t} artwork={L.symbol === "artwork" ? artwork : null} /> : null}
+      {/* soft dark backing behind the column, fading out before the object */}
+      <AbsoluteFill style={{ background: "linear-gradient(90deg, rgba(0,0,0,0.72) 0%, rgba(0,0,0,0.55) 45%, rgba(0,0,0,0) 62%)" }} />
+      {L.streaks ? (
+        <Streaks strength={Math.max(0, ...blocks.map((_, i) => blockState(blocks, i, t)).filter((b) => b.phase === "clearing")
+          .map((b) => 1 - Math.abs(0.5 - b.wipe) * 2))} cy={style.zone.landscape.y} />
+      ) : null}
+      <AbsoluteFill>{column}</AbsoluteFill>
+      {L.reflection ? <Reflection t={t} seed={project.seed} zoneY={style.zone.landscape.y}>{column}</Reflection> : null}
+      {L.grain ? <Grain amount={L.grain} /> : null}
+      {L.wash ? <Wash color={L.wash} t={t} /> : null}
+      <Rain amount={v?.rain ?? style.rain} seed={project.seed} t={t} />
     </AbsoluteFill>
   );
 };

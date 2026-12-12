@@ -27,6 +27,7 @@ export interface Visual {
   rain: number; // 0-1, raindrops in front of the composition
   symbol?: string | null; // lyric-derived object image, relative to the job folder (e.g. "symbol.png")
   placement?: "beside" | "behind" | null; // missing: behind for portrait, beside for square/landscape
+  artwork?: string | null; // generated CD/cover artwork from the lyrics (the jewel-case style)
 }
 
 export interface Adjustment {

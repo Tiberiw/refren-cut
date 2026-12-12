@@ -13,15 +13,20 @@ Then choose exactly ONE unified object, or one seamless hybrid object, that repr
 
 Example only (don't reuse it unless it truly fits): for lyrics about regret and wanting to win back lost time, an antique pocket watch with a small mechanical heart inside unites time and emotional damage.
 
-Write `image_prompt` for an image model. Ask for:
-- one isolated object with a clear silhouette, centred and filling about 70% of the frame, with nothing else in the frame;
-- subdued saturation and soft, moody ambient light;
-- a plain, very dark, almost black background;
-- no harsh outlines, no neon edges, no extra props, no text and no clutter;
-- an image that feels quiet and secondary, not glossy or like an advert.
+Write `image_prompt` for an image model: a widescreen scene of the object. Ask for:
+- the object alone, with a clear silhouette and nothing else in the frame;
+- a dark, calm background, with the object itself clearly and warmly lit so it reads well;
+- restrained colour and soft, natural light, like a quiet film still;
+- something appealing and gentle: nothing creepy, decaying, burnt, dead, bloody or unsettling;
+- no harsh outlines, no neon edges, no extra props, no text and no clutter.
+
+Write `artwork_prompt` for an image model: the cover artwork of this song (as on a CD), drawn from the same theme.
+- An evocative, tasteful picture, not a photo of the object above repeated.
+- Warm, appealing and well lit; nothing creepy or unsettling.
+- No text, no letters, no logos.
 
 Lyrics:
 $lyrics
 
 Answer with JSON only:
-{"theme": "...", "conflict": "...", "symbol": "<the object>", "mapping": "<one sentence: how the object maps to the lyric themes>", "image_prompt": "..."}
+{"theme": "...", "conflict": "...", "symbol": "<the object>", "mapping": "<one sentence: how the object maps to the lyric themes>", "image_prompt": "...", "artwork_prompt": "..."}

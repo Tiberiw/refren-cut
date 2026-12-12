@@ -133,6 +133,7 @@ class Visual(BaseModel):
     rain: float = Field(default=0.5, ge=0.0, le=1.0)
     symbol: str | None = None  # lyric-derived object image, relative to out/<job>/ (e.g. "symbol.png")
     placement: Literal["beside", "behind"] | None = None  # missing: by aspect ratio (composition)
+    artwork: str | None = None  # generated CD/cover artwork from the lyrics, relative to out/<job>/
 
 
 class Project(BaseModel):

@@ -9,7 +9,7 @@ export type ObjectKind = "reel" | "case";
  *  portrait; never in the bottom 15%. */
 export function objectBox(kind: ObjectKind, aspect: Aspect): Box {
   if (kind === "reel") {
-    if (aspect === "landscape") return { x: 0.64, w: 0.32, y: 0.2, h: 0.6 }; // 62-98%
+    if (aspect === "landscape") return { x: 0.63, w: 0.32, y: 0.2, h: 0.6 }; // 62-95%
     if (aspect === "square") return { x: 0.63, w: 0.34, y: 0.33, h: 0.34 };
     return { x: 0.2, w: 0.6, y: 0.46, h: 0.34 };
   }
