@@ -84,12 +84,15 @@ async def create_job(
     library_footage: Annotated[list[str] | None, Form()] = None,
     visual_styles: Annotated[str | None, Form()] = None,
     symbol_placement: Annotated[str | None, Form()] = None,
+    benchmark_id: Annotated[str | None, Form()] = None,
 ) -> dict:
     lo, hi = config.LIMITS["user_length"]
     if not lo <= clip_length <= hi:
         raise _bad(f"Clip length must be between {lo} and {hi} seconds", 422)
     style = _parse_caption_style(caption_style)
     picked_styles, placement = _parse_visual(visual_styles, symbol_placement)
+    if benchmark_id and not benchmark.get(benchmark_id):
+        raise _bad("Unknown TikTok benchmark. Scan again.", 422)
     if jobs.running():
         raise _bad("A job is already running. Wait for it to finish.", 409)
 
@@ -129,7 +132,7 @@ async def create_job(
 
     # --- save to data/<job_id>/ ---
     job = jobs.create_job(clip_length=clip_length, caption_style=style, visual_styles=picked_styles,
-                          symbol_placement=placement)
+                          symbol_placement=placement, benchmark_id=benchmark_id or None)
     d = config.DATA / job.id
     (d / "footage").mkdir(parents=True)
     song_dst = d / f"song{Path(song_name).suffix.lower()}"

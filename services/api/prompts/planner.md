@@ -22,6 +22,12 @@ $shots
 - `reason`: one sentence in English for the label marketer, saying why this clip works.
 - `tiktok_caption`: ready to paste on TikTok, in the language the song is sung in. One short catchy line (max about 100 characters, it may quote the lyric exactly as sung), then 3–5 hashtags mixing generic ones (#fyp, #muzica) and song-specific ones. At most 2 emojis.
 
+## What's winning on TikTok right now
+
+$trends
+
+If there is a benchmark above, use it when you choose: which part to open on, how fast the hook must land, the length of clip 4, which footage tags to prefer early (faces, formats), and take 2–3 of the winners' hashtags for `tiktok_caption`. Mention the pattern you follow in `why`. It never overrides the lengths and limits above or the editing rules below.
+
 ## Editing rules
 
 $rules

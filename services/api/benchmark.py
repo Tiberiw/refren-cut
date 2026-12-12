@@ -21,6 +21,7 @@ from llm import Llm, LlmError, load_prompt
 from models import BenchmarkView, TikTokVideo, TopVideo, TrendBrief, TrendRule, VideoEdit
 
 BATCH = 10
+MAX_WATCH_S = 120      # longer videos aren't short-form edits; Gemini skips them
 MIN_VIEWS = 1000
 GENERIC_TAGS = {"fyp", "foryou", "foryoupage", "fy", "viral", "trending", "tiktok", "xyzbca", "fypシ", "fypage"}
 MAX_RULES, MIN_RULES = 8, 3
@@ -35,7 +36,7 @@ class _WatchAnswer(BaseModel):
 
 def watch(llm: Llm, videos: list[TikTokVideo], folder: Path, debug: Path, *, workers: int = 3) -> dict[str, VideoEdit]:
     """Gemini watches every downloaded video, BATCH per request. A failed batch is skipped."""
-    ready = [v for v in videos if v.mp4]
+    ready = [v for v in videos if v.mp4 and v.duration <= MAX_WATCH_S]
     batches = [ready[i:i + BATCH] for i in range(0, len(ready), BATCH)]
 
     def one(batch: list[TikTokVideo]) -> dict[str, VideoEdit]:
@@ -160,6 +161,7 @@ def brief_text(b: TrendBrief | None) -> str:
 # ---------- scans (background, cached per query for 24 h) ----------
 
 N_VIDEOS = 50
+PLAN_GRACE_S = 60.0     # how long the planner waits for a scan that is still running
 FRESH_S = 24 * 3600
 DEFAULT_QUERY = "#muzicaromaneasca #popromanesc #muzicanoua"
 DEFAULT_COUNTRY = "RO"

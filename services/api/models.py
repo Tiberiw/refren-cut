@@ -289,7 +289,7 @@ class PlanSet(BaseModel):
 
 # ---------- job view (GET /jobs/{id}) ----------
 
-StepKey = Literal["song", "lyrics", "footage", "plan", "render", "judge"]
+StepKey = Literal["trends", "song", "lyrics", "footage", "plan", "render", "judge"]
 StepState = Literal["pending", "active", "done", "skipped"]
 JobStatus = Literal["analysing", "planning", "rendering", "judging", "done", "failed"]
 ClipStatus = Literal["planned", "rendering", "ready", "updating", "failed"]
@@ -349,3 +349,4 @@ class JobView(BaseModel):
     sorted: bool = False
     caption_style: CaptionStyle
     looks: dict[LookId, Adjustment] = {}
+    benchmark: BenchmarkView | None = None

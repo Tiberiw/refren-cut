@@ -29,40 +29,42 @@ def _rules() -> str:
 
 
 def plan_clips(llm: Llm, *, moments: list[Moment], shots: list[Shot], user_length: int,
-               debug_dir: Path) -> PlanSet:
+               debug_dir: Path, trends: str = "No TikTok benchmark for this job.",
+               hashtags: list[str] | None = None) -> PlanSet:
     """Always returns 4 valid plans; never raises because of the LLM."""
     prompt = load_prompt("planner", moments=_fmt_moments(moments), shots=_fmt_shots(shots),
                          user_length=user_length, ai_min=config.LIMITS["ai_length"][0],
                          ai_max=config.LIMITS["ai_length"][1], max_same_part=config.LIMITS["max_same_part"],
-                         rules=_rules())
+                         rules=_rules(), trends=trends)
     try:
         raw = llm.generate_json(tag="planner", prompt=prompt, schema=PlanSet, debug_dir=debug_dir)
     except LlmError:
-        return default_plans(moments, user_length)
-    return validate_plans(raw, moments, user_length)
+        return default_plans(moments, user_length, hashtags=hashtags)
+    return validate_plans(raw, moments, user_length, hashtags=hashtags)
 
 
 def _nearest(moments: list[Moment], t: float) -> Moment:
     return min(moments, key=lambda m: abs(m.start - t))
 
 
-def validate_plans(raw: PlanSet, moments: list[Moment], user_length: int) -> PlanSet:
+def validate_plans(raw: PlanSet, moments: list[Moment], user_length: int,
+                   hashtags: list[str] | None = None) -> PlanSet:
     """Exactly 4 plans; starts snapped to candidates (part taken from the candidate); clips 1–3 at the
     user's length, clip 4 within ai_length; at most max_same_part clips on one part."""
     lo, hi = config.LIMITS["ai_length"]
     clips = list(raw.clips[:N_CLIPS])
     if len(clips) < N_CLIPS:
-        clips += default_plans(moments, user_length).clips[len(clips):]
+        clips += default_plans(moments, user_length, hashtags=hashtags).clips[len(clips):]
 
     fixed: list[ClipPlan] = []
     for i, c in enumerate(clips):
         m = _nearest(moments, c.start)
         length = user_length if i != AI_PICK_INDEX else min(max(c.length, lo), hi)
         fixed.append(c.model_copy(update={"start": m.start, "part": m.part, "length": length}))
-    return PlanSet(clips=_rebalance(fixed, moments))
+    return PlanSet(clips=_rebalance(fixed, moments, hashtags))
 
 
-def _rebalance(clips: list[ClipPlan], moments: list[Moment]) -> list[ClipPlan]:
+def _rebalance(clips: list[ClipPlan], moments: list[Moment], hashtags: list[str] | None = None) -> list[ClipPlan]:
     cap = config.LIMITS["max_same_part"]
     clips = list(clips)
     while True:
@@ -79,12 +81,13 @@ def _rebalance(clips: list[ClipPlan], moments: list[Moment]) -> list[ClipPlan]:
         clips[i] = clips[i].model_copy(update={
             "start": best.start, "part": best.part,
             "why": f"Rebalanced: too many clips on {over}.",
-            "tiktok_caption": _caption(best.lyric),
+            "tiktok_caption": _caption(best.lyric, hashtags),
         })
 
 
-def _caption(lyric: str) -> str:
-    return f"„{lyric}” {HASHTAGS}"
+def _caption(lyric: str, hashtags: list[str] | None = None) -> str:
+    """The lyric plus hashtags: the TikTok benchmark's winners' hashtags when there is one."""
+    return f"„{lyric}” {' '.join(hashtags[:4]) if hashtags else HASHTAGS}"
 
 
 _REASONS: dict[Part, str] = {
@@ -96,7 +99,7 @@ _REASONS: dict[Part, str] = {
 }
 
 
-def default_plans(moments: list[Moment], user_length: int) -> PlanSet:
+def default_plans(moments: list[Moment], user_length: int, hashtags: list[str] | None = None) -> PlanSet:
     """Rule-based plans used when Gemini fails: first chorus (normal), last chorus (hype),
     pre-chorus + chorus (calm), and the most energetic other moment at 30 s as the AI's pick."""
     by_time = sorted(moments, key=lambda m: m.start)
@@ -111,7 +114,7 @@ def default_plans(moments: list[Moment], user_length: int) -> PlanSet:
         ClipPlan(why="Default plan (Gemini unavailable).", part=m.part, start=m.start,
                  length=user_length if i != AI_PICK_INDEX else 30, style=styles[i],
                  prefer_tags=["artist_face", "closeup"], reason=_REASONS[m.part],
-                 tiktok_caption=_caption(m.lyric))
+                 tiktok_caption=_caption(m.lyric, hashtags))
         for i, m in enumerate(picks)
     ]
-    return PlanSet(clips=_rebalance(clips, moments))
+    return PlanSet(clips=_rebalance(clips, moments, hashtags))

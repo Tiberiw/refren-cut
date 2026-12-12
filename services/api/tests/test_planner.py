@@ -124,3 +124,15 @@ def test_prompt_and_response_saved(tmp_path, moments, shots):
     plan_clips(FakeLlm([GOOD]), moments=moments, shots=shots, user_length=30, debug_dir=tmp_path)
     assert (tmp_path / "planner.prompt.md").exists()
     assert (tmp_path / "planner.response.json").exists()
+
+
+def test_trends_go_into_the_prompt(moments, shots, tmp_path):
+    llm = FakeLlm(["bad", "bad"])
+    plan_clips(llm, moments=moments, shots=shots, user_length=30, debug_dir=tmp_path,
+               trends="- Cuts per second: winners 2.0, others 0.8")
+    assert "- Cuts per second: winners 2.0, others 0.8" in llm.prompts[0]
+
+
+def test_default_plans_use_the_benchmark_hashtags(moments):
+    plans = default_plans(moments, 30, hashtags=["#popromanesc", "#muzicanoua"])
+    assert all(c.tiktok_caption.endswith("#popromanesc #muzicanoua") for c in plans.clips)

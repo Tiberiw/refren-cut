@@ -8,6 +8,12 @@ You are a senior editor at a record label reviewing a finished vertical music cl
 
 Score 9–10 only for a clip a label would post as is. Below 5 means it needs a re-cut.
 
+## What's winning on TikTok right now
+
+$trends
+
+If there is a benchmark above, also score how closely this clip follows what the winners do (hook timing, part of the song, cut pace, captions, faces early), and name the patterns it matches or misses in the reason. Without one, ignore this section.
+
 ## Facts measured by code
 
 $facts

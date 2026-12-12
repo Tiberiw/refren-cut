@@ -15,9 +15,9 @@ class _Verdict(BaseModel):
 
 
 def judge_clip(llm: Llm, mp4: Path, facts: dict, debug_dir: Path, *, clip_id: str,
-               fallback_reason: str) -> tuple[float | None, str]:
+               fallback_reason: str, trends: str = "No TikTok benchmark for this job.") -> tuple[float | None, str]:
     """(score 0–10, reason). If Gemini fails: (None, fallback_reason) — the planner's reason."""
-    prompt = load_prompt("judge", facts=json.dumps(facts, ensure_ascii=False))
+    prompt = load_prompt("judge", facts=json.dumps(facts, ensure_ascii=False), trends=trends)
     try:
         v = llm.generate_json(tag=f"judge-{clip_id}", prompt=prompt, schema=_Verdict, files=[mp4],
                               debug_dir=debug_dir)

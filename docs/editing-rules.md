@@ -52,6 +52,11 @@ This section is the source for the effects prompt (`services/api/prompts/effects
 - **One hit per beat.** Never stack shake + punch-in + blur on the same beat.
 - **Don't speed-ramp shots where the artist sings to camera.** Lip-sync breaks.
 
+## Trends (TikTok benchmark)
+- When a job has a TikTok benchmark (`services/api/benchmark.py`), the planner and the judge get a trend brief: what the top 20% of current TikToks in the genre and country do differently from the bottom 20%, ranked by (shares + saves) / views, with both numbers.
+- The brief steers choices the rules leave open: which part to open on, how fast the hook lands, clip 4's length, which shots come first, hashtags. It never overrides cuts on beats, `shared/limits.json` or the user's clip length.
+- No benchmark, or it failed: these rules alone, exactly as before.
+
 ## Captions
 - Word-by-word karaoke highlight, **4–6 words per line**, timed to the vocals. Mixed sizes: the longest word of each line big in the caption font, the others small in a lighter font (Poppins Medium).
 - Big, bold, high contrast, lower third, inside TikTok's safe area (not in the bottom ~15%, not under the right-side buttons).

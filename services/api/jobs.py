@@ -23,6 +23,7 @@ from models import (
 )
 
 STEPS: list[tuple[StepKey, str]] = [
+    ("trends", "Benchmarking TikTok"),
     ("song", "Analysing song"),
     ("lyrics", "Timing lyrics"),
     ("footage", "Watching footage"),
@@ -53,6 +54,7 @@ class Job:
     # where the lyric symbol goes (None = by aspect ratio)
     visual_styles: list[str] = field(default_factory=list)
     symbol_placement: str | None = None
+    benchmark_id: str | None = None   # a TikTok benchmark scan (benchmark.py), optional
 
 
 _jobs: dict[str, Job] = {}
@@ -63,9 +65,11 @@ def reset() -> None:
 
 
 def create_job(*, clip_length: int, caption_style: CaptionStyle, job_id: str | None = None,
-               visual_styles: list[str] | None = None, symbol_placement: str | None = None) -> Job:
+               visual_styles: list[str] | None = None, symbol_placement: str | None = None,
+               benchmark_id: str | None = None) -> Job:
     job = Job(id=job_id or uuid.uuid4().hex[:8], clip_length=clip_length, caption_style=caption_style,
-              visual_styles=list(visual_styles or []), symbol_placement=symbol_placement)
+              visual_styles=list(visual_styles or []), symbol_placement=symbol_placement,
+              benchmark_id=benchmark_id)
     _jobs[job.id] = job
     return job
 
@@ -133,8 +137,11 @@ def add_clip(job: Job, clip: ClipView, after: str | None = None) -> None:
 
 
 def view(job: Job) -> JobView:
+    import benchmark
+    bid = getattr(job, "benchmark_id", None)  # jobs pickled before the benchmark existed have none
     return JobView(
         id=job.id, status=job.status, error=job.error, steps=job.steps, log=job.log, song=job.song,
         shots=job.shots, moments=job.moments, clips=[job.clips[c] for c in job.order],
         sorted=job.sorted, caption_style=job.caption_style, looks=job.looks,
+        benchmark=benchmark.get(bid) if bid else None,
     )

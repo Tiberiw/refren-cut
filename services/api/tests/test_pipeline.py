@@ -192,7 +192,7 @@ def test_all_renders_failing_fails_the_job(job):
 
 def test_steps_all_done_and_log_per_step(job):
     run(job)
-    assert all(s.state == "done" for s in job.steps)
+    assert all(s.state == "done" for s in job.steps if s.key != "trends")   # no benchmark: skipped
     text = " ".join(line.msg for line in job.log)
     for phrase in ("Tempo 120 BPM", "Chorus", "shots", "Plan", "Rendered", "Scored"):
         assert phrase in text
@@ -643,3 +643,81 @@ def test_the_job_visualizer_picks_reach_every_draft(job, paths):
     job.visual_styles, job.symbol_placement = ["C"], "behind"
     calls = run(job)
     assert all(b["visual_styles"] == ["C"] and b["symbol_placement"] == "behind" for b in calls.built)
+
+
+# ---------- TikTok benchmark ----------
+
+import threading as _threading
+
+import benchmark as bench
+from models import BenchmarkView, TrendBrief, TrendRule
+
+BRIEF = TrendBrief(query="#muzicaromaneasca", country="RO", scanned_at="2026-12-12T20:00:00+00:00", n_videos=48,
+                   n_watched=45, rules=[TrendRule(text="Open on the chorus, hook or drop", winners="90%", others="40%")],
+                   hashtags=["#muzicaromaneasca", "#popromanesc"])
+
+
+def _with_brief(job, paths, brief=BRIEF, status="done"):
+    bench.reset()
+    sid = "0123456789abcdef"
+    if status == "done":
+        d = bench.folder(sid)
+        d.mkdir(parents=True)
+        (d / "brief.json").write_text(brief.model_dump_json(), encoding="utf-8")
+    else:
+        bench._scans[sid] = BenchmarkView(id=sid, status=status, message="APIFY_TOKEN is missing in .env",
+                                          query="#a", country="RO")
+        ev = _threading.Event()
+        if status == "failed":
+            ev.set()
+        bench._done[sid] = ev
+    job.benchmark_id = sid
+    return sid
+
+
+def _run_with_llm(job):
+    calls = Calls()
+    s = fake_services(calls)
+    pipeline.run_job_sync(job, s)
+    return s.llm
+
+
+def _step(job, key):
+    return next(st.state for st in job.steps if st.key == key)
+
+
+def test_without_a_benchmark_the_trends_step_is_skipped(job):
+    llm = _run_with_llm(job)
+    assert _step(job, "trends") == "skipped"
+    assert "No TikTok benchmark for this job." in llm.prompts[0]          # planner
+    assert "No TikTok benchmark for this job." in llm.prompts[-1]         # a judge
+    assert jobs.view(job).benchmark is None
+
+
+def test_a_done_benchmark_reaches_planner_judge_and_view(job, paths):
+    _with_brief(job, paths)
+    llm = _run_with_llm(job)
+    assert _step(job, "trends") == "done"
+    assert "Open on the chorus, hook or drop: winners 90%, others 40%" in llm.prompts[0]
+    assert "Open on the chorus, hook or drop: winners 90%, others 40%" in llm.prompts[-1]
+    assert any("Benchmarked against 48 TikToks" in line.msg for line in job.log)
+    assert jobs.view(job).benchmark.brief.n_videos == 48
+    assert job.status == "done"
+
+
+def test_a_scan_still_running_past_the_grace_is_skipped(job, paths, monkeypatch):
+    monkeypatch.setattr(bench, "PLAN_GRACE_S", 0.1)
+    _with_brief(job, paths, status="scanning")
+    llm = _run_with_llm(job)
+    assert _step(job, "trends") == "skipped"
+    assert any("TikTok benchmark not ready; planning without it" in line.msg for line in job.log)
+    assert "No TikTok benchmark for this job." in llm.prompts[0]
+    assert sum(c.status == "ready" for c in job.clips.values()) == 4
+
+
+def test_a_failed_scan_is_logged_and_the_job_goes_on(job, paths):
+    _with_brief(job, paths, status="failed")
+    _run_with_llm(job)
+    assert _step(job, "trends") == "skipped"
+    assert any("TikTok benchmark skipped: APIFY_TOKEN is missing in .env" in line.msg for line in job.log)
+    assert job.status == "done"

@@ -68,3 +68,10 @@ def test_variants_stay_right_after_their_original():
     job = make_job({"c1": 6.0, "c2": 9.0, "c1-v1": None}, variants={"c1-v1": "c1"})
     sort_clips(job)
     assert job.order == ["c2", "c1", "c1-v1"]
+
+
+def test_trends_go_into_the_judge_prompt(tmp_path):
+    llm = FakeLlm([verdict(7)])
+    judge_clip(llm, tmp_path / "c.mp4", FACTS, tmp_path, clip_id="c1", fallback_reason="p",
+               trends="- A face in the first 2 s: winners 80%, others 20%")
+    assert "- A face in the first 2 s: winners 80%, others 20%" in llm.prompts[0]

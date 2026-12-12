@@ -227,3 +227,10 @@ def test_an_empty_query_is_refused(out):
 def test_key_keeps_romanian_letters_and_ignores_spacing_and_case():
     assert benchmark.key("#Muzică  nouă", "ro") == benchmark.key("#muzică nouă", "RO")
     assert benchmark.key("#muzică", "RO") != benchmark.key("#muzica", "RO")
+
+
+def test_watch_skips_videos_longer_than_2_minutes(tmp_path):
+    llm = FakeLlm([watch_answer(1)])
+    got = benchmark.watch(llm, [video(0, duration=266.0), video(1, duration=40.0)], tmp_path, tmp_path / "d",
+                          workers=1)
+    assert set(got) == {"v1"} and len(llm.files[0]) == 1

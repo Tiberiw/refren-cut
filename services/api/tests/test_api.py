@@ -110,8 +110,8 @@ def test_lyrics_file_used_when_no_text(client, paths):
 def test_job_view_shape(client):
     jid = post_job(client, caption_style='{"font": "Anton", "highlight": "#39FF14"}').json()["job_id"]
     v = client.get(f"/jobs/{jid}").json()
-    assert [s["key"] for s in v["steps"]] == ["song", "lyrics", "footage", "plan", "render", "judge"]
-    assert v["steps"][0]["label"] == "Analysing song"
+    assert [s["key"] for s in v["steps"]] == ["trends", "song", "lyrics", "footage", "plan", "render", "judge"]
+    assert v["steps"][1]["label"] == "Analysing song"
     assert v["status"] == "analysing"
     assert v["caption_style"]["font"] == "Anton"
     assert v["caption_style"]["highlight"] == "#39FF14"
@@ -276,4 +276,16 @@ def test_benchmark_endpoints_round_trip(client, paths, monkeypatch):
     assert client.get(f"/benchmark/{bid}/files/../../x").status_code in (400, 404)
     assert client.get("/benchmark/0123456789abcdef").status_code == 404
     assert client.post("/benchmark", json={"query": "  "}).status_code == 422
+    benchmark.reset()
+
+
+def test_create_job_takes_a_benchmark_id(client):
+    import benchmark
+    benchmark.reset()
+    benchmark._scans["0123456789abcdef"] = __import__("models").BenchmarkView(
+        id="0123456789abcdef", status="scanning", query="#a", country="RO")
+    r = post_job(client, data={"benchmark_id": "0123456789abcdef"})
+    assert r.status_code == 200
+    assert jobs.get(r.json()["job_id"]).benchmark_id == "0123456789abcdef"
+    assert post_job(client, data={"benchmark_id": "ffffffffffffffff"}).status_code == 422
     benchmark.reset()

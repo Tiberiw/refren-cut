@@ -13,6 +13,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Callable
 
+import benchmark
 import config
 import jobs
 import lyrics as lyrics_mod
@@ -301,6 +302,30 @@ def run_job_sync(job: jobs.Job, services: Services | None = None) -> None:
         jobs.log(job, job.error)
 
 
+def _benchmark_brief(job: jobs.Job, bench_id: str | None):
+    """The job's TikTok trend brief, waiting at most benchmark.PLAN_GRACE_S for a running scan. Never raises."""
+    if not bench_id:
+        return None
+    try:
+        brief = benchmark.wait(bench_id, benchmark.PLAN_GRACE_S)
+        view = benchmark.get(bench_id)
+    except Exception as e:  # noqa: BLE001 — the benchmark can't break a job
+        brief, view = None, None
+        jobs.log(job, f"TikTok benchmark skipped: {e}")
+    if brief:
+        jobs.log(job, f"Benchmarked against {brief.n_videos} TikToks ({brief.query})")
+        for r in brief.rules[:3]:
+            jobs.log(job, f"On TikTok now: {r.text}: winners {r.winners}, others {r.others}")
+        jobs.set_step(job, "trends", "done")
+        return brief
+    if view and view.status in ("scanning", "watching"):
+        jobs.log(job, "TikTok benchmark not ready; planning without it")
+    elif view:
+        jobs.log(job, f"TikTok benchmark skipped: {view.message}")
+    jobs.set_step(job, "trends", "skipped")
+    return None
+
+
 def _run(job: jobs.Job, s: Services) -> None:
     data, out = config.DATA / job.id, config.OUT / job.id
     debug, analysis = out / "debug", out / "analysis"
@@ -308,6 +333,10 @@ def _run(job: jobs.Job, s: Services) -> None:
         d.mkdir(parents=True, exist_ok=True)
     lyrics_text = (data / "lyrics.txt").read_text(encoding="utf-8")
     lines = lyrics_mod.lines(lyrics_text)
+
+    # ---- TikTok benchmark: scanned before Generate; only waited for right before planning ----
+    bench_id = getattr(job, "benchmark_id", None)
+    jobs.set_step(job, "trends", "active" if bench_id else "skipped")
 
     # ---- prepare ----
     jobs.set_step(job, "song", "active")
@@ -425,10 +454,16 @@ def _run(job: jobs.Job, s: Services) -> None:
                         ("vocal_peaks", vocal_peaks), ("footage_durations", durations)):
         _save(analysis / f"{name}.json", value)
 
+    brief = _benchmark_brief(job, bench_id)
+    trends = benchmark.brief_text(brief)
+    if brief:
+        _save(analysis / "trends.json", brief)
+
     # ---- plan ----
     job.status = "planning"
     jobs.set_step(job, "plan", "active")
-    plans = plan_clips(s.llm, moments=moments, shots=shots, user_length=job.clip_length, debug_dir=debug)
+    plans = plan_clips(s.llm, moments=moments, shots=shots, user_length=job.clip_length, debug_dir=debug,
+                       trends=trends, hashtags=brief.hashtags if brief else None)
     _save(analysis / "plans.json", plans)
     job.looks = s.looks()
     for i, p in enumerate(plans.clips):
@@ -460,7 +495,8 @@ def _run(job: jobs.Job, s: Services) -> None:
                 watch = s.make_judge_copy(cdir / "clip.mp4", cdir / "judge.mp4")
             except Exception:  # noqa: BLE001 — the judge watches the full clip instead
                 watch = cdir / "clip.mp4"
-        score, reason = judge_clip(s.llm, watch, _facts(project), debug, clip_id=cid, fallback_reason=fallback)
+        score, reason = judge_clip(s.llm, watch, _facts(project), debug, clip_id=cid, fallback_reason=fallback,
+                                   trends=trends)
         clip.score, clip.reason = score, reason
         jobs.log(job, f"Scored clip {i + 1}: {score:.1f}/10" if score is not None else
                  f"Could not score clip {i + 1}")
