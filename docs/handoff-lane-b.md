@@ -7,7 +7,7 @@ Branch `lane-b`, on top of `main` at `66dac33`. Lane A merges. Written 12 Dec, ~
 | Task | Status | Missing |
 | --- | --- | --- |
 | 2 Remotion spike | Done (measured, decision recorded in `docs/superpowers/plans/spike-result.md`) | Measured with synthetic footage; re-run on real footage and on the demo laptop. No throwaway `Spike.tsx`: the real `Clip` composition was timed instead |
-| 6 Media tools | Done | — |
+| 6 Media tools | Done | — (proxy size changed, see Interfaces) |
 | 7 Song analysis + markers | Done | allin1 was **never called live** (no song in `library/` yet). `tests/fixtures/allin1.json` is **synthetic** (real allin1 format, 120 BPM). Record one real call and replace it |
 | 10 Packs, captions, `build_project` | Done | Pack/look values are first guesses (tune in Task 22) |
 | 11 Composition | Done | Checked with still frames and full renders; not yet opened in Remotion Studio or the web Player by me |
@@ -21,7 +21,7 @@ Python (`services/api`). Differences from the plan are in **bold**.
 ```text
 analysis/media.py
   probe_duration(path: Path) -> float
-  make_proxy(src: Path, dst: Path) -> Path            # 1080 long side, 30 fps, H.264 -g 15, no audio, crf 20, faststart
+  make_proxy(src: Path, dst: Path) -> Path            # 1080 SHORT side (never upscaled), 30 fps, H.264 -g 15, no audio, crf 20, faststart
   prepare_song(src: Path, dst_wav: Path) -> Path      # 44.1 kHz stereo pcm_s16le
   thumbnail(src: Path, t: float, dst: Path) -> Path   # 320 px wide JPEG
   motion_scan(src: Path) -> list[float]               # one value per second, 0–1
@@ -52,6 +52,7 @@ render.py    render_clip(project: Project, out_path: Path) -> Path ; raises Rend
 ```
 
 Where these differ from the plan, and why:
+- **`make_proxy`: 1080 px on the short side** (1920×1080 for landscape), not the long side as the spec/plan say. A 1080 px long side leaves the 9:16 crop of landscape footage ~340 px wide, upscaled 3× → soft clips. Decided by the user on 12 Dec. Cost: proxies ~3× bigger, renders somewhat slower (render speed below was measured before this change).
 - **`analyse_song`** caches to `debug_dir.parent / "analysis" / "song.json"` (= `out/<job>/analysis/song.json` when `debug_dir` is `out/<job>/debug`), saves the raw reply to `debug_dir/allin1_raw.json`, and fills `peaks` (800 values). The model output is a list of file URLs; the code takes the one ending in `.json`.
 - **`find_moments(energy)`** accepts any evenly spaced envelope over the whole song (per-second RMS, as `pipeline.song_energy` gives, or waveform peaks). The plan left the resolution open.
 - **pre-chorus + chorus**: allin1 has no pre-chorus label, so the moment starts 2 bars before the chorus (or at a `prechorus` section if one exists).
@@ -112,7 +113,7 @@ WSL laptop, 20 logical CPUs, synthetic 1080p footage, 30 s clip (23 shots, 11 ef
 
 | Command | Result |
 | --- | --- |
-| `cd services/api && uv run pytest -q` | **166 passed**, 2 deselected (render/live marks), 0 failed |
+| `cd services/api && uv run pytest -q` | **170 passed**, 2 deselected (render/live marks), 0 failed |
 | `cd services/api && uv run pytest -q -m render` (API + render service running) | **1 passed** |
 | `npx vitest run packages/composition` | **42 passed** (4 files) |
 | `cd packages/composition && npx tsc --noEmit -p .` | clean |
@@ -122,6 +123,19 @@ WSL laptop, 20 logical CPUs, synthetic 1080p footage, 30 s clip (23 shots, 11 ef
 The render service has no tests of its own; it is covered by `tests/test_render.py`.
 
 ## Known problems / TODOs / shortcuts
+
+From the final code review (fresh reviewer, 12 Dec). **Not fixed**, handed over as is:
+
+1. **Short footage loops one moment (Important).** `project.py` `_fill`, fallbacks (c) and (d). With little footage in `normal`/`hype` style, fallback (c) reuses remainders at speed 1.0 (ignores the global slow-down factor), footage runs out, and (d) repeats the best shot's start every time. Example: 5 × 4 s shots of one 20 s file, 40 s hype clip → ~14 s of the clip is the same 1 s of footage, and one shot reads 0.5 s past the end of the file. The test only covers `calm`. Fix: in (c) use `max(factor, n/slot)` capped at 1 for shots that can be slowed; in (d) spread starts instead of reusing `s.start`; end `build_project` with `return validate_project(project, song)`; run the test for all three styles.
+2. **No clips when allin1 AND lyric timing both fail (Important).** librosa fallback has no sections, `ensure_chorus` needs word timings, so `find_moments` returns `[]` and `pipeline.py` raises "No usable moment found". Same with lyrics that have no repeated 2-line block. Fix: when there are no section moments, fall back to the highest-energy downbeats (spread out) as `chorus`/`verse` moments.
+3. **Punch + transition stack on the same cut (Important).** `ShotLayer.tsx` multiplies the shot's punch with its `transition_in`: punch pack 0.12 + zoom 0.10 → scale 1.232 (above `punch` max 0.15 and `build_zoom_max_scale` 1.15); flash pack puts punch + whip blur on one beat (editing-rules: one hit per beat). Fix: punch 0 on cuts that have a transition (builder or composition).
+4. Minor: the 300 s `render_clip` timeout includes waiting in the render queue; a timed-out render keeps running, and the error says "not reachable" for a timeout.
+5. Minor: back-to-back allin1 `chorus` segments aren't merged (extra mid-chorus moments); the chorus end snaps to the nearest downbeat, which can be before the last chorus word.
+6. Minor: a word that starts just before the clip start is dropped from the first caption line (pickup notes).
+7. Minor: the stand-in `repeated_block` in `markers.py` is dead code now that `lyrics.repeated_block` exists; `exports.ts` → `Root.tsx` pulls the fixture `project.json` into the web bundle.
+8. Not verified: `paint-order` + `-webkit-text-stroke` outline in headless Chrome (looked right in my stills); captions are forced to UPPERCASE (house style call).
+
+Other:
 
 - allin1 has never run live; the fixture is synthetic (see Task 7). Parsing assumes allin1's JSON keys `bpm, beats, downbeats, beat_positions, segments[{start,end,label}]`.
 - Spike number is from synthetic footage on a 20-CPU laptop.
