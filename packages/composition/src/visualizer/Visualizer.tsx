@@ -4,7 +4,7 @@ import React, { useMemo } from "react";
 import { AbsoluteFill, Img, useCurrentFrame, useVideoConfig } from "remotion";
 import { fontEntry, useFont } from "../fonts";
 import type { Project } from "../types";
-import { beatPulse, impactWords, livePhrases, toPhrases, type LivePhrase } from "./lyrics";
+import { beatPulse, impactWords, livePhrases, phraseOpacity, toPhrases, type LivePhrase } from "./lyrics";
 import { makeRain, streakY } from "./rain";
 import { aspectOf, STYLES, type StylePreset } from "./styles";
 import { defaultPlacement, lyricZoneFor, symbolBox, symbolMotion, type Placement } from "./symbol";
@@ -21,8 +21,8 @@ function wordPop(t: number, start: number): number {
 
 const Phrase: React.FC<{
   live: LivePhrase; style: StylePreset; t: number; width: number; height: number; pulse: number; beatIndex: number;
-  fit: number;
-}> = ({ live, style, t, width, height, pulse, beatIndex, fit }) => {
+  fit: number; onDark: boolean;
+}> = ({ live, style, t, width, height, pulse, beatIndex, fit, onDark }) => {
   const k = (Math.min(width, height) / 1080) * fit; // the shorter side: landscape type isn't 1.8× bigger
   const base = fontEntry(style.font).size * k * style.size * LYRIC_SCALE;
   const impactSize = fontEntry(style.impactFont).size * k * style.size * LYRIC_SCALE * 1.35;
@@ -30,7 +30,7 @@ const Phrase: React.FC<{
   const impact = impactWords(words.map((w) => w.w));
   const { enter, exit } = live;
   const y = (1 - enter) * 0.08 * height - exit * 0.22 * height; // new phrase rises in, old one moves up and out
-  const opacity = Math.min(enter, 1 - exit) ** 1.5;
+  const opacity = phraseOpacity(enter, exit, onDark);
   const scale = (0.92 + 0.08 * enter) * (1 - 0.12 * exit);
   return (
     <div
@@ -72,7 +72,9 @@ const Phrase: React.FC<{
 };
 
 const Stage: React.FC<{ project: Project; style: StylePreset; t: number; pulse: number; beatIndex: number;
-                         placement: Placement | null }> = ({ project, style, t, pulse, beatIndex, placement }) => {
+                         placement: Placement | null; onDark?: boolean }> = (
+  { project, style, t, pulse, beatIndex, placement, onDark = true },
+) => {
   const { width, height } = useVideoConfig();
   const phrases = useMemo(() => toPhrases(project.captions), [project.captions]);
   const base = style.zone[aspectOf(width, height)];
@@ -82,7 +84,7 @@ const Stage: React.FC<{ project: Project; style: StylePreset; t: number; pulse: 
     <div style={{ position: "absolute", left: zone.x * width, width: zone.w * width, top: zone.y * height }}>
       {live.map((l) => (
         <Phrase key={l.index} live={l} style={style} t={t} width={width} height={height} pulse={pulse}
-                beatIndex={beatIndex} fit={Math.min(1, zone.w / base.w)} />
+                beatIndex={beatIndex} fit={Math.min(1, zone.w / base.w)} onDark={onDark} />
       ))}
     </div>
   );
@@ -256,6 +258,32 @@ export const Visualizer: React.FC<{ project: Project; fontBase: string; assetBas
       {L.grain ? <Grain amount={L.grain} /> : null}
       {L.wash ? <Wash color={L.wash} t={t} /> : null}
       <Rain amount={rain} seed={project.seed} t={t} />
+    </AbsoluteFill>
+  );
+};
+
+/** The visualizer's live lyrics over footage (slow collage, or the overlay on a normal edit): phrases, impact
+ *  words and the beat pop in the style's typography, on a soft scrim for readability. No background, objects
+ *  or rain: the footage is the picture. */
+export const VisualizerLyrics: React.FC<{ project: Project; fontBase: string }> = ({ project, fontBase }) => {
+  const frame = useCurrentFrame();
+  const { fps, width, height } = useVideoConfig();
+  const t = frame / fps;
+  const style = STYLES[project.visual?.style ?? "A"];
+  useFont(style.font, fontBase);
+  useFont(style.impactFont, fontBase);
+  if (!style.ready) return null;
+  const { beats, downbeats } = project.markers;
+  const pulse = beatPulse(beats, downbeats, t);
+  const beatIndex = beats.filter((b) => b <= t).length;
+  const y = style.zone[aspectOf(width, height)].y;
+  const scrim = `linear-gradient(180deg, rgba(0,0,0,0) ${Math.max(0, y - 0.22) * 100}%, rgba(0,0,0,0.45) ${y * 100}%, rgba(0,0,0,0) ${Math.min(1, y + 0.22) * 100}%)`;
+  return (
+    <AbsoluteFill style={{ pointerEvents: "none" }}>
+      <AbsoluteFill style={{ background: scrim }} />
+      <AbsoluteFill style={{ transform: `scale(${1 + 0.035 * pulse})` }}>
+        <Stage project={project} style={style} t={t} pulse={pulse} beatIndex={beatIndex} placement={null} onDark={false} />
+      </AbsoluteFill>
     </AbsoluteFill>
   );
 };

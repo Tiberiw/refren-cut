@@ -5,9 +5,14 @@ import { useAspects } from "./aspects";
 import { Captions } from "./Captions";
 import { GradeOverlay } from "./Grade";
 import { ShotLayer, transformCss } from "./ShotLayer";
-import { Visualizer } from "./visualizer/Visualizer";
+import { Visualizer, VisualizerLyrics } from "./visualizer/Visualizer";
 import { audioVolume, effectTransform, gradeFilter } from "./timing";
-import type { ClipProps } from "./types";
+import type { ClipProps, Visual } from "./types";
+
+/** Which lyrics a footage reel draws: the visualizer's live lyrics on collage/overlay reels, else captions. */
+export function lyricsLayer(visual: Visual | null | undefined): "captions" | "visualizer" {
+  return visual && (visual.mode === "collage" || visual.mode === "overlay") ? "visualizer" : "captions";
+}
 
 export const Clip: React.FC<ClipProps> = (props) =>
   props.project.visual?.mode === "visualizer" ? <VisualizerClip {...props} /> : <FootageClip {...props} />;
@@ -43,7 +48,9 @@ const FootageClip: React.FC<ClipProps> = ({ project, assetBase, fontBase }) => {
         {fx.flashOpacity > 0 ? <AbsoluteFill style={{ backgroundColor: "white", opacity: fx.flashOpacity }} /> : null}
       </AbsoluteFill>
       <GradeOverlay adjustment={project.adjustment} seed={project.seed} />
-      <Captions lines={project.captions} style={project.caption_style} fontBase={fontBase} />
+      {lyricsLayer(project.visual) === "visualizer"
+        ? <VisualizerLyrics project={project} fontBase={fontBase} />
+        : <Captions lines={project.captions} style={project.caption_style} fontBase={fontBase} />}
       <Audio
         src={`${assetBase}/${project.audio.src}`}
         trimBefore={Math.round(project.song_start * fps)}

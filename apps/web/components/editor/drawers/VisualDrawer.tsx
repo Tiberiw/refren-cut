@@ -35,6 +35,9 @@ export function VisualDrawer() {
           ))}
         </div>
       </PanelSection>
+      {visual.mode !== "visualizer" ? (
+        <p className="text-xs text-muted">Over footage the style sets the lyrics&apos; typography.</p>
+      ) : (<>
       <PanelSection title="Symbol">
         {visual.symbol && builtIn ? (
           <p className="text-xs text-muted">{builtIn}</p>
@@ -55,6 +58,7 @@ export function VisualDrawer() {
         <Slider label="Raindrops" value={visual.rain} min={0} max={1} step={0.05}
                 onChange={(v) => apply((p) => setVisual(p, { rain: v }))} format={(v) => `${Math.round(v * 100)}%`} showValue />
       </PanelSection>
+      </>)}
     </div>
   );
 }

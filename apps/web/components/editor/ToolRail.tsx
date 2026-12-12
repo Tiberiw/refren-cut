@@ -17,17 +17,19 @@ export const RAIL: { id: RailItem; label: string; icon: string }[] = [
 
 const FOOTAGE_ONLY: RailItem[] = ["media", "transitions", "speed"];
 
-/** The rail for a project: a visualizer reel (no shots) gets Visual and loses the footage tools. */
-export function railFor(isVisualizer: boolean) {
-  return RAIL.filter((r) => (isVisualizer ? !FOOTAGE_ONLY.includes(r.id) : r.id !== "visual"));
+/** The rail for a project: any reel with visualizer lyrics gets Visual; a visualizer reel (no shots) also
+ *  loses the footage tools. */
+export function railFor(mode: "visualizer" | "collage" | "overlay" | null) {
+  return RAIL.filter((r) => (r.id === "visual" ? mode !== null : !(mode === "visualizer" && FOOTAGE_ONLY.includes(r.id))));
 }
 
 /** Left zone (280 px): vertical icon rail + the drawer for the active tool. */
 export function ToolRail({ drawer }: { drawer: ReactNode }) {
   const tool = useEditor((s) => s.tool);
   const setTool = useEditor((s) => s.setTool);
-  const isVisualizer = useEditor((s) => s.project?.visual?.mode === "visualizer");
-  const rail = railFor(isVisualizer);
+  const mode = useEditor((s) => s.project?.visual?.mode ?? null);
+  const isVisualizer = mode === "visualizer";
+  const rail = railFor(mode);
   useEffect(() => {
     if (!rail.some((r) => r.id === tool)) setTool(isVisualizer ? "visual" : "media");
   }, [rail, tool, setTool, isVisualizer]);

@@ -6,7 +6,7 @@ export type Style = "calm" | "normal" | "hype";
 export type PackId = "punch" | "flash" | "cinematic" | "minimal";
 export type LookId = "warm" | "cold" | "punchy" | "film";
 export type EffectType = "punch_in" | "flash" | "whip" | "shake" | "build_zoom";
-export type Transition = "none" | "flash" | "whip" | "zoom";
+export type Transition = "none" | "flash" | "whip" | "zoom" | "fade"; // fade: a slow crossfade (collage)
 
 export interface CaptionStyle {
   font: string;

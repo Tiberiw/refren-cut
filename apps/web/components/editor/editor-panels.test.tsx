@@ -312,3 +312,15 @@ describe("Tool rail on a visualizer reel", () => {
     expect(screen.queryByRole("button", { name: /Visual/ })).toBeNull();
   });
 });
+
+describe("Tool rail on a collage or overlay reel", () => {
+  it("keeps the footage tools and adds Visual", async () => {
+    const { ToolRail } = await import("./ToolRail");
+    const p = base();
+    p.visual = { style: "B", mode: "overlay", rain: 0, symbol: null, placement: null };
+    editorStore.setState({ project: p });
+    render(<ToolRail drawer={null} />);
+    expect(screen.getByRole("button", { name: /Media/ })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /Visual/ })).toBeTruthy();
+  });
+});

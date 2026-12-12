@@ -12,7 +12,7 @@ Style = Literal["calm", "normal", "hype"]
 PackId = Literal["punch", "flash", "cinematic", "minimal"]
 LookId = Literal["warm", "cold", "punchy", "film"]
 EffectType = Literal["punch_in", "flash", "whip", "shake", "build_zoom"]
-Transition = Literal["none", "flash", "whip", "zoom"]
+Transition = Literal["none", "flash", "whip", "zoom", "fade"]  # fade: a slow crossfade (collage)
 
 _HEX = re.compile(r"^#[0-9A-Fa-f]{6}$")
 

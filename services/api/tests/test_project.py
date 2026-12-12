@@ -527,10 +527,6 @@ def test_the_4_visualizer_drafts_get_4_different_styles(song):
     assert len(set(styles)) == 4 and "F" not in styles  # F has no reference yet
 
 
-def test_footage_projects_have_no_visual(song, shots):
-    assert build(song, shots).visual is None
-
-
 def test_drafts_take_turns_through_the_chosen_styles(song):
     from models import ClipPlan
     plan = ClipPlan(why="w", part="chorus", start=48.32, length=30, style="normal", prefer_tags=[], reason="r",
@@ -544,3 +540,68 @@ def test_drafts_take_turns_through_the_chosen_styles(song):
     vis = [b(s).visual for s in (1, 2, 3, 4)]
     assert [v.style for v in vis] == ["B", "D", "B", "D"]
     assert all(v.placement == "beside" for v in vis)
+
+
+# ---------- slow collage / lyric overlay (tasks/visualizer.md) ----------
+
+def _few(n_files: int, seconds: float) -> tuple[list[Shot], dict]:
+    shots, durs = [], {}
+    for k in range(n_files):
+        f = f"few{k}.mp4"
+        shots.append(Shot(id=f"few{k}-0", footage=f, start=0.0, end=seconds, score=0.7, subject_x=0.4 + k / 20,
+                          tags=["wide"]))
+        durs[f] = seconds
+    return shots, durs
+
+
+def test_under_50s_of_footage_makes_a_slow_collage(song):
+    shots, durs = _few(3, 8.0)  # 24 s of footage for a 30 s clip
+    p = build(song, shots, durs=durs)
+    assert p.visual is not None and p.visual.mode == "collage"
+    assert abs(sum(s.length for s in p.shots) - p.length) < 1e-6
+    assert all(0.5 - 1e-9 <= s.speed <= 1.0 for s in p.shots) and any(s.speed < 1 for s in p.shots)
+    assert [s.transition_in for s in p.shots[1:]] == ["fade"] * (len(p.shots) - 1)
+    assert p.shots[0].transition_in == "none" and all(s.punch == 0 for s in p.shots) and p.effects == []
+
+
+def test_collage_uses_every_clip_evenly_and_never_twice_in_a_row(song):
+    shots, durs = _few(4, 6.0)
+    p = build(song, shots, durs=durs)
+    uses = {f: sum(1 for s in p.shots if s.footage == f"proxies/{f}") for f in durs}
+    assert min(uses.values()) >= 1 and max(uses.values()) - min(uses.values()) <= 1
+    files = [s.footage for s in p.shots]
+    assert all(a != b for a, b in zip(files, files[1:]))
+
+
+def test_collage_cuts_are_slow_and_on_downbeats(song):
+    shots, durs = _few(3, 8.0)
+    p = build(song, shots, durs=durs)
+    bar = 4 * 60 / song.bpm
+    assert all(s.length >= 2 * bar - 1e-6 for s in p.shots[:-1])
+    assert all(any(abs(s.clip_t - d) < 1e-3 for d in p.markers.downbeats) for s in p.shots)
+
+
+def test_collage_spreads_a_clips_pieces_and_stays_inside_the_file(song):
+    from project import FADE_S
+    shots, durs = _few(1, 20.0)
+    p = build(song, shots, durs=durs)
+    starts = [s.footage_start for s in p.shots]
+    assert len(set(round(x, 2) for x in starts)) == len(starts)  # a time skip each time, not the same moment
+    assert all(s.footage_start + (s.length + FADE_S) * s.speed <= 20.0 + 1e-6 for s in p.shots[:-1])
+
+
+def test_enough_footage_keeps_the_normal_edit_with_the_lyric_overlay(song, shots):
+    p = build(song, shots)  # 2 × 180 s of footage
+    assert p.visual is not None and p.visual.mode == "overlay"
+    assert not any(s.transition_in == "fade" for s in p.shots)
+    assert len(p.shots) > 15  # still the fast beat-cut edit
+
+
+def test_collage_order_changes_every_pass(song):
+    """Judge: 'repeating the exact same sequence of shots in the second half'. Each pass is reshuffled."""
+    shots, durs = _few(4, 6.0)
+    p = build(song, shots, durs=durs)
+    files = [s.footage for s in p.shots]
+    passes = [files[i:i + 4] for i in range(0, len(files) - len(files) % 4, 4)]
+    assert len(passes) >= 2 and passes[0] != passes[1]
+    assert all(a != b for a, b in zip(files, files[1:]))

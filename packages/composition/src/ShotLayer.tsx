@@ -1,7 +1,7 @@
 import React from "react";
 import { AbsoluteFill, OffthreadVideo, Sequence, cancelRender, useCurrentFrame, useRemotionEnvironment, useVideoConfig } from "remotion";
 import { retryableFetchError } from "./errors";
-import { coverScale, objectPosition, shotEntry, shotSequence, type Transform } from "./timing";
+import { coverScale, fadeOpacity, objectPosition, shotEntry, shotSequence, type Transform } from "./timing";
 import type { ShotPlacement } from "./types";
 
 export function transformCss(t: Transform, width: number): React.CSSProperties {
@@ -18,7 +18,8 @@ const Shot: React.FC<{ shot: ShotPlacement; src: string; aspect: number }> = ({ 
   const t = shotEntry(shot.transition_in, shot.punch, tIn);
   const { isRendering } = useRemotionEnvironment();
   return (
-    <AbsoluteFill style={{ ...transformCss(t, width), transformOrigin: "50% 50%" }}>
+    <AbsoluteFill style={{ ...transformCss(t, width), transformOrigin: "50% 50%",
+                           opacity: fadeOpacity(shot.transition_in, tIn) }}>
       <OffthreadVideo
         src={src}
         muted
@@ -40,10 +41,11 @@ export const ShotLayer: React.FC<{ shots: ShotPlacement[]; assetBase: string; as
   const { fps } = useVideoConfig();
   return (
     <AbsoluteFill style={{ backgroundColor: "black" }}>
-      {shots.map((s) => {
+      {shots.map((s, i) => {
         const src = `${assetBase}/${s.footage}`;
+        const underNextFade = shots[i + 1]?.transition_in === "fade";
         return (
-          <Sequence key={s.id} {...shotSequence(s, fps)}>
+          <Sequence key={s.id} {...shotSequence(s, fps, underNextFade)}>
             <Shot shot={s} src={src} aspect={aspects[src] ?? 16 / 9} />
           </Sequence>
         );

@@ -94,7 +94,7 @@ export function effectTransform(effects: Effect[], t: number, enabled: Record<Ef
 
 /** The cut's own transition, at time tInShot after the cut. */
 export function transitionIn(type: Transition, tInShot: number): Transform {
-  if (type === "none" || tInShot < 0) return IDENTITY;
+  if (type === "none" || type === "fade" || tInShot < 0) return IDENTITY; // a fade is opacity only
   const d = TRANSITION[type];
   if (tInShot >= d) return IDENTITY;
   const p = tInShot / d;
@@ -191,10 +191,20 @@ export const PREMOUNT_S = 1;
 /** <Sequence> props for one shot. No layout="none": Remotion premounts only Sequences with a layout,
  *  and without premounting short shots show black in the Player while their video loads.
  *  Renders are unaffected (Remotion never premounts while rendering). */
-export function shotSequence(shot: { clip_t: number; length: number }, fps: number) {
+export function shotSequence(shot: { clip_t: number; length: number }, fps: number, underNextFade = false) {
   const from = Math.round(shot.clip_t * fps);
   const to = Math.round((shot.clip_t + shot.length) * fps);
-  return { from, durationInFrames: Math.max(1, to - from), premountFor: Math.round(PREMOUNT_S * fps) };
+  const extra = underNextFade ? Math.round(FADE_S * fps) : 0; // stays under the next shot while it fades in
+  return { from, durationInFrames: Math.max(1, to - from) + extra, premountFor: Math.round(PREMOUNT_S * fps) };
+}
+
+/** Crossfade length: the slow collage blends one clip into the next. */
+export const FADE_S = 0.6;
+
+/** Opacity of a shot that enters with `type`: a fade goes 0 → 1 over FADE_S, anything else is opaque. */
+export function fadeOpacity(type: Transition, tInShot: number): number {
+  if (type !== "fade") return 1;
+  return Math.max(0, Math.min(1, tInShot / FADE_S));
 }
 
 /** A draft's captions are all CAPS or all lowercase, never mixed. */

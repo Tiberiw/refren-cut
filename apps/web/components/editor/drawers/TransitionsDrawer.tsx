@@ -8,7 +8,7 @@ import { clock } from "@/lib/format";
 import { Hint, PanelSection } from "../panel";
 
 const OPTIONS: { id: Transition; label: string }[] = [
-  { id: "none", label: "None" }, { id: "flash", label: "Flash" }, { id: "whip", label: "Whip" }, { id: "zoom", label: "Zoom" },
+  { id: "none", label: "None" }, { id: "flash", label: "Flash" }, { id: "whip", label: "Whip" }, { id: "zoom", label: "Zoom" }, { id: "fade", label: "Fade" },
 ];
 
 /** One row per cut (every shot after the first): the transition into that shot. */
