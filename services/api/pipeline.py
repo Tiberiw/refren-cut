@@ -47,6 +47,8 @@ class Services:
     analyse_footage_file: Callable[..., tuple[list[Shot], str]] | None = None
     # small 360p / 2 fps copy that Gemini watches instead of the proxy (much less to upload)
     make_analysis_copy: Callable[[Path, Path], Path] | None = None
+    # several files per Gemini request: [(proxy, small copy | None)] → [(shots, "gemini" | "motion")]
+    analyse_footage_batch: Callable[..., list[tuple[list[Shot], str]]] | None = None
 
 
 def song_energy(wav: Path) -> list[float]:
@@ -80,6 +82,7 @@ def real_services() -> Services:
         assign_pack=packs.assign, looks=lambda: packs.LOOKS,
         build_project=project.build_project, render_clip=render.render_clip,
         analyse_footage_file=footage.analyse_file, make_analysis_copy=media.analysis_copy,
+        analyse_footage_batch=footage.analyse_batch,
     )
 
 
@@ -196,33 +199,53 @@ def prepare_proxies(s: Services, files: list[Path], proxy_dir: Path) -> tuple[li
 
 
 def _footage_cached(s: Services, proxies: list[Path], keys: dict[str, str], debug: Path, job: jobs.Job) -> list[Shot]:
-    """Gemini's shots per file, reused across jobs. Motion-scan fallbacks aren't cached (Gemini is asked again)."""
-    from analysis.footage import split_long
+    """Gemini's shots per file, reused across jobs. Files not cached yet go to Gemini as small copies, BATCH per
+    request when the batch call is available. Motion-scan fallbacks aren't cached (Gemini is asked again)."""
+    from analysis.footage import BATCH, split_long
 
     cache = _cache("shots")
-
-    def one(p: Path) -> tuple[list[Shot], bool]:
-        f = cache / f"{keys[p.name]}.json"
+    cache_file = {p.name: cache / f"{keys[p.name]}.json" for p in proxies}
+    results: dict[str, list[Shot]] = {}
+    for p in proxies:
+        f = cache_file[p.name]
         if f.is_file():
-            return [Shot.model_validate(d).model_copy(update={"footage": p.name})
-                    for d in json.loads(f.read_text(encoding="utf-8"))], True
-        upload = None
-        if s.make_analysis_copy is not None:
-            try:
-                upload = s.make_analysis_copy(p, debug.parent / "analysis_copies" / p.name)
-            except Exception:  # noqa: BLE001 — Gemini watches the proxy instead
-                upload = None
-        shots, source = s.analyse_footage_file(s.llm, p, debug, upload=upload)
+            results[p.name] = [Shot.model_validate(d).model_copy(update={"footage": p.name})
+                               for d in json.loads(f.read_text(encoding="utf-8"))]
+    hits = len(results)
+    todo = [p for p in proxies if p.name not in results]
+
+    def small(p: Path) -> Path | None:
+        if s.make_analysis_copy is None:
+            return None
+        try:
+            return s.make_analysis_copy(p, debug.parent / "analysis_copies" / p.name)
+        except Exception:  # noqa: BLE001 — Gemini watches the proxy instead
+            return None
+
+    def keep(p: Path, shots: list[Shot], source: str) -> None:
+        results[p.name] = shots
         if source == "gemini":
-            _write_json(f, [sh.model_dump(mode="json") for sh in shots])
-        return shots, False
+            _write_json(cache_file[p.name], [sh.model_dump(mode="json") for sh in shots])
 
     with ThreadPoolExecutor(max_workers=4) as pool:
-        per_file = list(pool.map(one, proxies))
-    hits = sum(hit for _, hit in per_file)
+        uploads = list(pool.map(small, todo))
+    items = list(zip(todo, uploads))
+    if s.analyse_footage_batch is not None:
+        batches = [items[i:i + BATCH] for i in range(0, len(items), BATCH)]
+        with ThreadPoolExecutor(max_workers=3) as pool:
+            for batch, answers in zip(batches, pool.map(lambda b: s.analyse_footage_batch(s.llm, b, debug), batches)):
+                for (p, _), (shots, source) in zip(batch, answers):
+                    keep(p, shots, source)
+    else:
+        def one(item: tuple[Path, Path | None]) -> None:
+            p, up = item
+            keep(p, *s.analyse_footage_file(s.llm, p, debug, upload=up))
+        with ThreadPoolExecutor(max_workers=4) as pool:
+            list(pool.map(one, items))
+
     if hits:
         jobs.log(job, f"Footage analysis for {hits} of {len(proxies)} files from cache")
-    return split_long([sh for shots, _ in per_file for sh in shots])
+    return split_long([sh for p in proxies for sh in results.get(p.name, [])])
 
 
 def run_job_sync(job: jobs.Job, services: Services | None = None) -> None:

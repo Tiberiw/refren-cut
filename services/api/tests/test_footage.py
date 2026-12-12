@@ -100,3 +100,39 @@ def test_analyse_file_uploads_the_small_copy_but_names_and_times_follow_the_prox
     assert llm.files == [[small]]
     assert source == "gemini" and shots[0].footage == "a.mp4"
     assert "a.mp4" in llm.prompts[0] and "60.0" in llm.prompts[0]
+
+
+def batch_answer(*files) -> str:
+    """files: (index, name, [(start, end, score, tags)])"""
+    return json.dumps({"files": [{"index": i, "file": n, "shots": [dict(start=s, end=e, score=sc, subject_x=0.3, tags=t)
+                                                                   for s, e, sc, t in shots]}
+                                 for i, n, shots in files]})
+
+
+def test_one_request_watches_several_files_and_answers_map_back(fake_media, footage, tmp_path):
+    from analysis.footage import analyse_batch
+    small = [tmp_path / "small-a.mp4", tmp_path / "small-b.mp4"]
+    for p in small:
+        p.write_bytes(b"\x00")
+    llm = FakeLlm([batch_answer((1, "a.mp4", [(0, 3, 0.9, ["artist_face"])]), (2, "b.mp4", [(1, 5, 0.6, ["crowd"])]))])
+    out = analyse_batch(llm, list(zip(footage, small)), tmp_path)
+    assert len(llm.prompts) == 1 and llm.files == [small]
+    assert "1. a.mp4 (60.0 s)" in llm.prompts[0] and "2. b.mp4 (6.0 s)" in llm.prompts[0]
+    (a, sa), (b, sb) = out
+    assert sa == sb == "gemini"
+    assert a[0].footage == "a.mp4" and a[0].tags == ["artist_face"]
+    assert b[0].footage == "b.mp4" and b[0].start == 1 and b[0].end == 5
+
+
+def test_a_file_missing_from_the_answer_falls_back_alone(fake_media, footage, tmp_path):
+    from analysis.footage import analyse_batch
+    llm = FakeLlm([batch_answer((1, "a.mp4", [(0, 3, 0.9, ["crowd"])]))])
+    (a, sa), (b, sb) = analyse_batch(llm, [(f, None) for f in footage], tmp_path)
+    assert sa == "gemini" and sb == "motion" and b  # b.mp4 gets motion-scan shots
+
+
+def test_batch_failure_falls_back_to_motion_for_every_file(fake_media, footage, tmp_path):
+    from analysis.footage import analyse_batch
+    llm = FakeLlm(["not json", "still not json"])
+    out = analyse_batch(llm, [(f, None) for f in footage], tmp_path)
+    assert [src for _, src in out] == ["motion", "motion"] and all(shots for shots, _ in out)
