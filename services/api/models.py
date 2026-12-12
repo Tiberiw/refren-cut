@@ -219,6 +219,45 @@ class TikTokVideo(BaseModel):
     cover: str | None = None
 
 
+class VideoEdit(BaseModel):
+    """What Gemini saw in one benchmark TikTok."""
+    index: int
+    hook_s: float                   # seconds until the hook (first strong sung line, drop or visual grab)
+    part: Literal["chorus", "hook", "verse", "drop", "intro", "other"]
+    cuts: int
+    caption_words: float            # words per caption line on screen, 0 if none
+    karaoke: bool
+    text_hook: bool                 # a text overlay hook in the first seconds
+    face_first_2s: bool
+    format: Literal["performance", "camera_roll", "dance", "lipsync", "story", "other"]
+    shot_tags: list[str] = []
+
+
+class TrendRule(BaseModel):
+    text: str
+    winners: str
+    others: str
+
+
+class TopVideo(BaseModel):
+    url: str
+    author: str
+    cover_url: str
+    views: int
+    engagement: float
+
+
+class TrendBrief(BaseModel):
+    query: str
+    country: str
+    scanned_at: str
+    n_videos: int
+    n_watched: int
+    rules: list[TrendRule] = []
+    hashtags: list[str] = []
+    top: list[TopVideo] = []
+
+
 # ---------- planner ----------
 
 class ClipPlan(BaseModel):
