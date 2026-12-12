@@ -34,6 +34,7 @@ SHAKE_DURATION, SHAKE_INTENSITY = 0.2, 0.5
 ONE_HIT_GAP = 0.12  # fallback when the clip has no beats: two hits closer than this count as the same beat
 FILE_SHARE_PENALTY = 0.6  # when files must repeat: score lost at 100% of the clip so far from one file
 BAD_TAGS = {"dark", "blurry"}
+DARK_Y = 40.0  # mean luma (0-255) under this over a shot's piece = underlit, treated like a "dark" tag
 REPEAT_MAX_S = 2.0  # seconds of a reel that may come from files already used (camera roll: show everything once)
 BEAT_FX_EVERY_BARS = 4  # don't overuse effects: a snare hit at most once every 4 bars
 # Ranking a candidate next shot (camera roll): colour closeness to the previous shot's last frame first,
@@ -66,7 +67,7 @@ def _in_chorus(t: float, sections: list[Section]) -> bool:
 CutKind = str  # "down" (on a downbeat), "syll" (on a sung syllable), "other"
 
 # Pace: target shot length in beats (chorus, elsewhere), scaled by style. Fast (label feedback, 12 Dec).
-_PACE: dict[Style, float] = {"calm": 1.1, "normal": 1.0, "hype": 0.8}
+_PACE: dict[Style, float] = {"calm": 1.1, "normal": 1.0, "hype": 0.9}
 PACE_BEATS = (1.25, 2.0)
 SYLLABLE_SCORE, HAT_SCORE, DOWNBEAT_SCORE, BEAT_SCORE = 1.0, 0.8, 0.6, 0.3
 PACE_WEIGHT = 2.0  # score lost at 100% off the target shot length (squared: small drifts cost little)
@@ -223,7 +224,11 @@ def _fill(slots: list[float], shots: list[Shot], durations: dict[str, float],
     People get no priority: the planner's tags are not used here, only quality (score, dark/blurry)."""
     colors = colors or {}
     rng = random.Random(seed)
-    clean = sorted((s for s in shots if not (set(s.tags) & BAD_TAGS)), key=lambda s: -s.score)
+    def _dark(s: Shot) -> bool:
+        ys = [c[1][0] for c in colors.get(s.footage, []) if s.start - EPS <= c[0] <= s.end + EPS]
+        return bool(set(s.tags) & BAD_TAGS) or (bool(ys) and sum(ys) / len(ys) < DARK_Y)
+
+    clean = sorted((s for s in shots if not _dark(s)), key=lambda s: -s.score)
     top: list[Shot] = []
     for s in clean:
         if s.footage not in {t.footage for t in top}:
@@ -252,7 +257,7 @@ def _fill(slots: list[float], shots: list[Shot], durations: dict[str, float],
         return not (set(s.tags) & LIP_SYNC_TAGS)
 
     def bad(s: Shot) -> bool:
-        return bool(set(s.tags) & BAD_TAGS)
+        return _dark(s)
 
     def prev_color() -> tuple | None:
         if not picks:

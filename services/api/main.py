@@ -135,6 +135,8 @@ def get_job(job_id: str) -> JobView:
     job = jobs.get(job_id)
     if not job:
         raise _bad("Job not found", 404)
+    if job.status in ("done", "failed"):
+        jobs.save(job)  # survives an API restart (the demo tabs never show "Job not found")
     return jobs.view(job)
 
 

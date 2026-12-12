@@ -47,15 +47,15 @@ def assign(index: int) -> tuple[PackId, LookId]:
     return _ORDER[index % len(_ORDER)]
 
 
-# Caption look per draft: each pack has its own font, colours and size mix (label feedback: no hard-coded
-# yellow, different styles on the 4 drafts). Used when the user kept the default caption style.
+# Caption look per draft: each pack has its own font, colours, size and case (label feedback: no hard-coded
+# yellow; a draft is all CAPS or all lowercase, never mixed). Used when the user kept the default caption style.
 CAPTION_LOOKS: dict[PackId, CaptionStyle] = {
     "punch": CaptionStyle(font="Anton", highlight="#FF2D95", text="#FFFFFF", outline="#000000",
-                          small_font="Poppins Medium", small_scale=0.5),
-    "flash": CaptionStyle(font="Bebas Neue", highlight="#00E5FF", text="#FFFFFF", outline="#001018",
-                          small_font="Poppins Medium", small_scale=0.6),
+                          text_case="upper", size_scale=1.0),
+    "flash": CaptionStyle(font="Poppins Medium", highlight="#00E5FF", text="#FFFFFF", outline="#001018",
+                          text_case="lower", size_scale=0.9),
     "cinematic": CaptionStyle(font="DM Serif Display", highlight="#FFC94A", text="#FFF6E0", outline="#2A1A00",
-                              small_font="Poppins Medium", small_scale=0.55),
-    "minimal": CaptionStyle(font="Poppins Black", highlight="#39FF14", text="#FFFFFF", outline="#000000",
-                            small_font="Poppins Medium", small_scale=0.45),
+                              text_case="lower", size_scale=0.95),
+    "minimal": CaptionStyle(font="Bebas Neue", highlight="#39FF14", text="#FFFFFF", outline="#000000",
+                            text_case="upper", size_scale=0.85),
 }

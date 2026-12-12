@@ -1,16 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { bigWords } from "./timing";
+import { captionCase } from "./timing";
 import { eighthGrid } from "./edits";
 
-describe("bigWords", () => {
-  it("makes the longest word of a short row big, the rest small", () => {
-    expect(bigWords(["te-ai", "săturat", "de", "scuze"])).toEqual([false, true, false, false]);
-  });
-  it("makes the two longest big in a row of 5-6 words", () => {
-    expect(bigWords(["poți", "să", "mă", "ștergi", "din", "trecut"])).toEqual([false, false, false, true, false, true]);
-  });
-  it("counts letters, not punctuation", () => {
-    expect(bigWords(["oh,", "dragă!!!", "eu..."])).toEqual([false, true, false]);
+describe("captionCase", () => {
+  it("is all CAPS by default and all lowercase when the draft says so", () => {
+    expect(captionCase({ font: "Anton", highlight: "#000000", text: "#000000", outline: "#000000" })).toBe("uppercase");
+    expect(captionCase({ font: "Anton", highlight: "#000000", text: "#000000", outline: "#000000", text_case: "lower" })).toBe("lowercase");
   });
 });
 

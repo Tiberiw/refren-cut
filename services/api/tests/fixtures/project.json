@@ -12,7 +12,7 @@
   "pack": "punch",
   "look": "punchy",
   "seed": 7,
-  "caption_style": {"font": "Poppins ExtraBold", "highlight": "#FFE500", "text": "#FFFFFF", "outline": "#000000", "small_font": "Poppins Medium", "small_scale": 0.55},
+  "caption_style": {"font": "Poppins ExtraBold", "highlight": "#FFE500", "text": "#FFFFFF", "outline": "#000000", "text_case": "upper", "size_scale": 1.0},
   "adjustment": {"exposure": 0.0, "contrast": 0.15, "saturation": 0.1, "temperature": 0.05, "vignette": 0.2, "grain": 0.1},
   "shots": [
     {"id": "s1", "shot_ref": "clip-1", "clip_t": 0.0, "length": 2.0, "footage": "proxies/clip.mp4",

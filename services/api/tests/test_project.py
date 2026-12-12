@@ -453,7 +453,8 @@ def test_each_draft_gets_its_own_caption_look(song, shots):
     looks = [build(song, shots, pack=pk).caption_style for pk in ("punch", "flash", "cinematic", "minimal")]
     assert len({l.font for l in looks}) == 4 and len({l.highlight for l in looks}) == 4
     assert all(l.highlight != CaptionStyle().highlight for l in looks)  # no hard-coded yellow
-    assert len({l.small_scale for l in looks}) == 4 and all(l.small_font == "Poppins Medium" for l in looks)
+    assert {l.text_case for l in looks} == {"upper", "lower"}  # some drafts all CAPS, others all lowercase
+    assert len({l.size_scale for l in looks}) == 4
 
 
 def test_the_default_style_counts_as_no_choice(song, shots):
@@ -499,3 +500,14 @@ def test_shots_come_in_short_themed_runs(song):
     runs.append(n)
     assert max(runs) <= 3, kinds
     assert sum(1 for r in runs if r >= 2) >= len(runs) * 0.6, kinds
+
+
+def test_underlit_footage_is_avoided_like_dark_tagged(song):
+    """Judge feedback 'underlit': footage whose colour samples are very dark counts as dark even untagged."""
+    shots, durs = _roll(0, 60)
+    shots.append(Shot(id="night-0", footage="night.mp4", start=0.0, end=20.0, score=0.99, tags=["wide"]))
+    durs["night.mp4"] = 20.0
+    colors = {s.footage: [[t * 0.5, [120.0, 128.0, 128.0]] for t in range(41)] for s in shots}
+    colors["night.mp4"] = [[t * 0.5, [18.0, 128.0, 128.0]] for t in range(41)]
+    p = build(song, shots, durs=durs, colors=colors)
+    assert not any(s.footage == "proxies/night.mp4" for s in p.shots)

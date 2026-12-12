@@ -1,5 +1,7 @@
-"""In-memory job store. Lost on restart, which is fine for a demo. One job runs at a time."""
+"""In-memory job store. One job runs at a time. A finished job is also snapshotted to out/<job>/job.pkl
+(see save), so it comes back after an API restart: the demo tabs never show "Job not found"."""
 
+import pickle
 import time
 import uuid
 from dataclasses import dataclass, field
@@ -63,7 +65,42 @@ def create_job(*, clip_length: int, caption_style: CaptionStyle, job_id: str | N
 
 
 def get(job_id: str) -> Job | None:
-    return _jobs.get(job_id)
+    job = _jobs.get(job_id)
+    if job is None:
+        job = _restore(job_id)
+    return job
+
+
+def _snapshot(job_id: str):
+    import config
+    return config.OUT / job_id / "job.pkl"
+
+
+def save(job: Job) -> None:
+    """Snapshot a finished job next to its files, so it survives an API restart."""
+    p = _snapshot(job.id)
+    p.parent.mkdir(parents=True, exist_ok=True)
+    tmp = p.with_suffix(".tmp")
+    tmp.write_bytes(pickle.dumps(job))
+    tmp.replace(p)
+
+
+def _restore(job_id: str) -> Job | None:
+    if not job_id.isalnum():
+        return None
+    p = _snapshot(job_id)
+    if not p.is_file():
+        return None
+    try:
+        job: Job = pickle.loads(p.read_bytes())
+    except Exception:  # noqa: BLE001 - a broken snapshot is just a missing job
+        return None
+    import config
+    for cid, clip in job.clips.items():  # a render the restart interrupted
+        if clip.status in ("updating", "rendering", "planned"):
+            clip.status = "ready" if (config.OUT / job_id / cid / "clip.mp4").is_file() else "failed"
+    _jobs[job.id] = job
+    return job
 
 
 def running() -> Job | None:

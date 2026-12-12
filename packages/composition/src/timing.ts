@@ -1,7 +1,7 @@
 // Pure keyframe / effect math for the composition. Every value is a function of time, so the
 // Player preview and the MP4 render draw the same frame.
 import { LIMITS } from "./limits";
-import type { Adjustment, CaptionLine, Effect, EffectType, Transition } from "./types";
+import type { Adjustment, CaptionLine, CaptionStyle, Effect, EffectType, Transition } from "./types";
 
 export interface Transform {
   scale: number; // multiplies the shot's own scale
@@ -197,12 +197,7 @@ export function shotSequence(shot: { clip_t: number; length: number }, fps: numb
   return { from, durationInFrames: Math.max(1, to - from), premountFor: Math.round(PREMOUNT_S * fps) };
 }
 
-/** Which words of a caption row are big (in the caption font); the others are small (`small_font`).
- *  The longest word by letters, or the two longest in a row of 5-6 words. Ties: the first. */
-export function bigWords(words: string[]): boolean[] {
-  const letters = words.map((w) => w.replace(/[^\p{L}]/gu, "").length);
-  const n = words.length >= 5 ? 2 : 1;
-  const order = letters.map((l, i) => [l, i] as const).sort((a, b) => b[0] - a[0] || a[1] - b[1]);
-  const big = new Set(order.slice(0, n).map(([, i]) => i));
-  return words.map((_, i) => big.has(i));
+/** A draft's captions are all CAPS or all lowercase, never mixed. */
+export function captionCase(style: CaptionStyle): "uppercase" | "lowercase" {
+  return style.text_case === "lower" ? "lowercase" : "uppercase";
 }
