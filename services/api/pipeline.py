@@ -161,10 +161,18 @@ def _cache(kind: str) -> Path:
     return d
 
 
+PROMPTS_DIR = Path(__file__).parent / "prompts"
+
+
 def _prompt_version(name: str) -> str:
     """Cached LLM answers are only valid for the prompt that produced them."""
-    p = Path(__file__).parent / "prompts" / f"{name}.md"
+    p = PROMPTS_DIR / f"{name}.md"
     return hashlib.sha1(p.read_bytes()).hexdigest()[:10] if p.is_file() else "none"
+
+
+def shots_salt() -> str:
+    """Cached Gemini shots depend on both footage prompts (one file per request, and the batch of 10)."""
+    return f"shots|{_prompt_version('footage')}|{_prompt_version('footage_batch')}"
 
 
 def _write_json(path: Path, data: Any) -> None:
@@ -307,8 +315,8 @@ def _run(job: jobs.Job, s: Services) -> None:
     by_name = {f"{f.stem}.mp4": f for f in originals}  # proxy name → original
     proxy_maker = ProxyMaker(s, originals, out / "proxies")
     proxy_maker.start()  # in the background: the AI works from the originals meanwhile
-    shots_salt = f"shots|{_prompt_version('footage')}"
-    shot_keys = {name: fingerprint(f, shots_salt) for name, f in by_name.items()}
+    salt = shots_salt()
+    shot_keys = {name: fingerprint(f, salt) for name, f in by_name.items()}
     song_key = fingerprint(song_src, SONG_CACHE_VERSION)
     vocals_key = fingerprint(song_src, "vocals")
     words_key = hashlib.sha1(f"{vocals_key}|{lyrics_text}".encode("utf-8")).hexdigest()[:20]

@@ -573,3 +573,14 @@ def test_the_judge_works_while_the_next_clip_renders(job):
     assert overlapped == [True]
     assert sorted(c.score for c in v.clips) == [6.0, 7.0, 8.0, 9.0]  # every clip still judged, sorted at the end
     assert [c.score for c in v.clips] == [9.0, 8.0, 7.0, 6.0]
+
+
+def test_editing_either_footage_prompt_invalidates_cached_shots(tmp_path, monkeypatch):
+    for name in ("footage", "footage_batch"):
+        (tmp_path / f"{name}.md").write_text("v1", encoding="utf-8")
+    monkeypatch.setattr(pipeline, "PROMPTS_DIR", tmp_path)
+    before = pipeline.shots_salt()
+    (tmp_path / "footage_batch.md").write_text("v2: prefer close-ups", encoding="utf-8")
+    after_batch = pipeline.shots_salt()
+    (tmp_path / "footage.md").write_text("v2", encoding="utf-8")
+    assert len({before, after_batch, pipeline.shots_salt()}) == 3
