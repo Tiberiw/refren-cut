@@ -5,10 +5,29 @@ import { useAspects } from "./aspects";
 import { Captions } from "./Captions";
 import { GradeOverlay } from "./Grade";
 import { ShotLayer, transformCss } from "./ShotLayer";
+import { Visualizer } from "./visualizer/Visualizer";
 import { audioVolume, effectTransform, gradeFilter } from "./timing";
 import type { ClipProps } from "./types";
 
-export const Clip: React.FC<ClipProps> = ({ project, assetBase, fontBase }) => {
+export const Clip: React.FC<ClipProps> = (props) =>
+  props.project.visual?.mode === "visualizer" ? <VisualizerClip {...props} /> : <FootageClip {...props} />;
+
+/** No footage: the music visualizer plus the song. */
+const VisualizerClip: React.FC<ClipProps> = ({ project, assetBase, fontBase }) => {
+  const { fps } = useVideoConfig();
+  return (
+    <AbsoluteFill style={{ backgroundColor: "black" }}>
+      <Visualizer project={project} fontBase={fontBase} />
+      <Audio
+        src={`${assetBase}/${project.audio.src}`}
+        trimBefore={Math.round(project.song_start * fps)}
+        volume={(f) => audioVolume(f / fps, project.length, project.audio.fade_in, project.audio.fade_out)}
+      />
+    </AbsoluteFill>
+  );
+};
+
+const FootageClip: React.FC<ClipProps> = ({ project, assetBase, fontBase }) => {
   const frame = useCurrentFrame();
   const { fps, width } = useVideoConfig();
   const t = frame / fps;

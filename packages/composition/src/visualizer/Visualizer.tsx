@@ -1,0 +1,198 @@
+// Music visualizer (tasks/visualizer.md): live lyric phrases, impact words, one beat pop per beat, raindrops
+// in front, style-specific layers. Same component in the editor Player and in the MP4 render.
+import React, { useMemo } from "react";
+import { AbsoluteFill, useCurrentFrame, useVideoConfig } from "remotion";
+import { fontEntry, useFont } from "../fonts";
+import type { Project } from "../types";
+import { beatPulse, impactWords, livePhrases, toPhrases, type LivePhrase } from "./lyrics";
+import { makeRain, streakY } from "./rain";
+import { aspectOf, STYLES, type StylePreset } from "./styles";
+
+const POP_S = 0.25; // an impact word pops for this long after it is sung
+const LYRIC_SCALE = 1.6; // the lyrics are the centre of a visualizer: bigger than captions
+
+function wordPop(t: number, start: number): number {
+  const d = t - start;
+  if (d < 0 || d > POP_S) return 0;
+  return Math.sin((d / POP_S) * Math.PI); // up and back down
+}
+
+const Phrase: React.FC<{
+  live: LivePhrase; style: StylePreset; t: number; width: number; height: number; pulse: number; beatIndex: number;
+}> = ({ live, style, t, width, height, pulse, beatIndex }) => {
+  const k = width / 1080;
+  const base = fontEntry(style.font).size * k * style.size * LYRIC_SCALE;
+  const impactSize = fontEntry(style.impactFont).size * k * style.size * LYRIC_SCALE * 1.35;
+  const words = live.phrase.words;
+  const impact = impactWords(words.map((w) => w.w));
+  const { enter, exit } = live;
+  const y = (1 - enter) * 0.08 * height - exit * 0.22 * height; // new phrase rises in, old one moves up and out
+  const opacity = Math.min(enter, 1 - exit) ** 1.5;
+  const scale = (0.92 + 0.08 * enter) * (1 - 0.12 * exit);
+  return (
+    <div
+      style={{
+        position: "absolute", left: 0, right: 0, top: 0, display: "flex", flexWrap: "wrap",
+        justifyContent: "center", alignItems: "baseline", columnGap: 0.28 * base, rowGap: 0.05 * base,
+        transform: `translateY(calc(-50% + ${y}px)) scale(${scale})`, opacity, lineHeight: 1.05,
+      }}
+    >
+      {words.map((w, j) => {
+        const sung = t >= w.start;
+        const isImpact = impact[j];
+        const pop = isImpact ? wordPop(t, w.start) : 0;
+        const colour = isImpact
+          ? style.impact[(beatIndex + j) % style.impact.length]
+          : sung ? style.sung : style.text;
+        const glow = isImpact && style.glow ? (style.glow * k) * (0.7 + 0.6 * pulse) : 0;
+        return (
+          <span
+            key={j}
+            style={{
+              fontFamily: `"${isImpact ? style.impactFont : style.font}"`,
+              fontSize: isImpact ? impactSize : base,
+              color: colour,
+              textTransform: style.caps && !(isImpact && style.impactFont !== style.font) ? "uppercase" : "none",
+              display: "inline-block",
+              whiteSpace: "nowrap", // "Lasă-mă" never breaks at its hyphen
+              transform: `scale(${1 + 0.22 * pop})`,
+              textShadow: glow ? `0 0 ${glow}px ${colour}, 0 0 ${glow * 2}px ${colour}` : undefined,
+              transition: "none",
+            }}
+          >
+            {w.w}
+          </span>
+        );
+      })}
+    </div>
+  );
+};
+
+const Stage: React.FC<{ project: Project; style: StylePreset; t: number; pulse: number; beatIndex: number }> = (
+  { project, style, t, pulse, beatIndex },
+) => {
+  const { width, height } = useVideoConfig();
+  const phrases = useMemo(() => toPhrases(project.captions), [project.captions]);
+  const zone = style.zone[aspectOf(width, height)];
+  const live = livePhrases(phrases, t);
+  return (
+    <div style={{ position: "absolute", left: zone.x * width, width: zone.w * width, top: zone.y * height }}>
+      {live.map((l) => (
+        <Phrase key={l.index} live={l} style={style} t={t} width={width} height={height} pulse={pulse}
+                beatIndex={beatIndex} />
+      ))}
+    </div>
+  );
+};
+
+/** Style A: rippled vertical mirror of the lyrics, shown in the lower band (70-100% of the height). */
+const REFLECT_AT = 0.86; // where the mirrored lyrics sit, fraction of height
+const Reflection: React.FC<{ children: React.ReactNode; t: number; seed: number; zoneY: number }> = (
+  { children, t, seed, zoneY },
+) => {
+  const { height } = useVideoConfig();
+  const id = `ripple-${seed}`;
+  const band = 0.7 * height;
+  const fade = "linear-gradient(to bottom, rgba(0,0,0,0.9) 0%, rgba(0,0,0,0.55) 45%, rgba(0,0,0,0) 100%)";
+  return (
+    <AbsoluteFill style={{ top: band, height: height - band, overflow: "hidden", maskImage: fade, WebkitMaskImage: fade }}>
+      <svg width="0" height="0" style={{ position: "absolute" }}>
+        <filter id={id}>
+          <feTurbulence type="fractalNoise" baseFrequency={`0.004 ${0.05 + 0.01 * Math.sin(t * 1.7)}`}
+                        numOctaves={2} seed={seed % 100} result="n" />
+          <feDisplacementMap in="SourceGraphic" in2="n" scale={22 + 8 * Math.sin(t * 2.3)} />
+        </filter>
+      </svg>
+      <div
+        style={{
+          position: "absolute", left: 0, right: 0, top: -band, height,
+          transform: `translateY(${(REFLECT_AT - zoneY) * height}px) scaleY(-1)`,
+          transformOrigin: `50% ${zoneY * height}px`, filter: `url(#${id}) blur(1.5px)`, opacity: 0.45,
+        }}
+      >
+        {children}
+      </div>
+      <AbsoluteFill style={{ background: "linear-gradient(to bottom, rgba(56,182,255,0.08), rgba(0,0,0,0.4))" }} />
+    </AbsoluteFill>
+  );
+};
+
+const Rain: React.FC<{ amount: number; seed: number; t: number }> = ({ amount, seed, t }) => {
+  const { width, height } = useVideoConfig();
+  const rain = useMemo(() => makeRain(seed, amount), [seed, amount]);
+  if (!amount) return null;
+  return (
+    <AbsoluteFill style={{ pointerEvents: "none" }}>
+      <svg width={width} height={height}>
+        <defs>
+          <radialGradient id="bead" cx="35%" cy="30%" r="70%">
+            <stop offset="0%" stopColor="#ffffff" stopOpacity="0.9" />
+            <stop offset="45%" stopColor="#9fb6c8" stopOpacity="0.25" />
+            <stop offset="100%" stopColor="#000000" stopOpacity="0.35" />
+          </radialGradient>
+        </defs>
+        {rain.beads.map((b, i) => (
+          <circle key={`b${i}`} cx={b.x * width} cy={b.y * height} r={b.r * width} fill="url(#bead)" opacity={b.a} />
+        ))}
+        {rain.streaks.map((s, i) => {
+          const y = streakY(s, t) * height;
+          return (
+            <line key={`s${i}`} x1={s.x * width} y1={y} x2={s.x * width - 0.004 * width} y2={y + s.len * height}
+                  stroke="#cfe3f2" strokeOpacity={s.a} strokeWidth={Math.max(1, width / 900)} strokeLinecap="round" />
+          );
+        })}
+      </svg>
+    </AbsoluteFill>
+  );
+};
+
+const Specks: React.FC<{ amount: number; seed: number; t: number }> = ({ amount, seed, t }) => {
+  const { width, height } = useVideoConfig();
+  const pts = useMemo(() => makeRain(seed + 101, amount).beads, [seed, amount]);
+  if (!amount) return null;
+  return (
+    <AbsoluteFill style={{ pointerEvents: "none" }}>
+      <svg width={width} height={height}>
+        {pts.map((p, i) => (
+          <circle key={i} cx={((p.x + 0.004 * Math.sin(t * 0.3 + i)) % 1) * width}
+                  cy={((p.y - 0.006 * t + 1) % 1) * height} r={Math.max(1, p.r * width * 0.35)}
+                  fill="#ffffff" opacity={0.08 + p.a * 0.2} />
+        ))}
+      </svg>
+    </AbsoluteFill>
+  );
+};
+
+/** Style F (or any style without a spec): an explicit placeholder, never an aliased look. */
+const Pending: React.FC<{ name: string }> = ({ name }) => (
+  <AbsoluteFill style={{ backgroundColor: "#000", alignItems: "center", justifyContent: "center", color: "#8A8A98",
+                         fontFamily: "sans-serif", fontSize: 40, textAlign: "center", padding: 80 }}>
+    {name}: reference pending
+  </AbsoluteFill>
+);
+
+export const Visualizer: React.FC<{ project: Project; fontBase: string }> = ({ project, fontBase }) => {
+  const frame = useCurrentFrame();
+  const { fps, width, height } = useVideoConfig();
+  const t = frame / fps;
+  const style = STYLES[project.visual?.style ?? "A"];
+  useFont(style.font, fontBase);
+  useFont(style.impactFont, fontBase);
+  if (!style.ready) return <Pending name={style.name} />;
+  const { beats, downbeats } = project.markers;
+  const pulse = beatPulse(beats, downbeats, t);
+  const beatIndex = beats.filter((b) => b <= t).length;
+  const rain = project.visual?.rain ?? style.rain;
+  const stage = <Stage project={project} style={style} t={t} pulse={pulse} beatIndex={beatIndex} />;
+  return (
+    <AbsoluteFill style={{ backgroundColor: style.background, overflow: "hidden" }}>
+      {style.specks ? <Specks amount={style.specks} seed={project.seed} t={t} /> : null}
+      {/* one beat pop: the lyric stage breathes on the beat (no shake/flash/strobe stacked on top) */}
+      <AbsoluteFill style={{ transform: `scale(${1 + 0.035 * pulse})` }}>{stage}</AbsoluteFill>
+      {style.reflection ? (
+        <Reflection t={t} seed={project.seed} zoneY={style.zone[aspectOf(width, height)].y}>{stage}</Reflection>
+      ) : null}
+      <Rain amount={rain} seed={project.seed} t={t} />
+    </AbsoluteFill>
+  );
+};

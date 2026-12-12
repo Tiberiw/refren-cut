@@ -18,6 +18,15 @@ export interface CaptionStyle {
   size_scale?: number;
 }
 
+/** Music-visualizer mode (tasks/visualizer.md). Style F has no reference yet and is never rendered. */
+export type VisualStyle = "A" | "B" | "C" | "D" | "E" | "F";
+export type VisualMode = "visualizer" | "collage" | "overlay";
+export interface Visual {
+  style: VisualStyle;
+  mode: VisualMode;
+  rain: number; // 0-1, raindrops in front of the composition
+}
+
 export interface Adjustment {
   exposure: number;
   contrast: number;
@@ -109,6 +118,7 @@ export interface Project {
   captions: CaptionLine[];
   audio: { src: string; fade_in: number; fade_out: number };
   markers: Markers;
+  visual?: Visual | null;
   meta: Meta;
 }
 

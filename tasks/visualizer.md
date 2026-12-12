@@ -1,0 +1,263 @@
+<!--
+Implementation brief for Claude Code.
+This task adds a music visualizer mode to Refrencut.
+-->
+
+# Task: Music lyric visualizer
+
+## Objective
+
+Build a vertical, TikTok/Reels/Shorts-ready music visualizer that is visually energetic, readable, and synchronized to the song.
+
+The visualizer must feel like a finished music-video eyecandy visual, not a plain lyrics overlay. It should combine live lyric motion, impactful typography, beat-synchronized effects, raindrop motion, and meaningful transparent image assets.
+
+## Output
+
+Create six selectable lyric-visualizer styles. Styles A-E follow the specifications below exactly. Style F is a required sixth template slot, but no visual specification was provided for it: do not invent a style or substitute an earlier style silently. Mark it as **Style F — reference image not yet provided** until the user supplies one.
+
+Each style must support:
+
+- Square `1:1`
+- Portrait `9:16`
+- Landscape `16:9`
+
+Preserve the key visual treatment of the selected style while adapting its layout to the active aspect ratio. Do not change it by substituting a different composition.
+
+## Style specifications
+
+Implement a separate, recognizable preset for every style.
+
+### Style A — Rain-Glass Neon & Ripple Reflection
+
+- Make a dark black base composition.
+- Add water droplets and condensation across the foreground.
+- Add a lower horizontal reflection band occupying approximately `70%-100%` of the frame height.
+- Mix heavy all-caps display, stencil, and distressed white text with a handwritten or brush-style script in electric cyan/blue `#38B6FF`.
+- Place lyrics in rhythmic clusters of 2-4 lines.
+- Add soft neon glow to script and highlighted words.
+- Create a wavy or rippled vertical mirror reflection of the lyric composition at the bottom.
+- Keep the typography readable over droplets and reflections.
+- Suitable output: square `1:1`.
+
+### Style B — Vintage Film Reel & Starfield
+
+- Use a dark ground with subtle floating dust and star particles.
+- Put the lyric typography in a left or center-left zone occupying approximately `5%-62%` of the frame width.
+- Use classic editorial serif text in off-white `#F2F2F2`.
+- Show short 1-4 word phrases in sequential cuts or fades.
+- Put a distressed monochrome or sepia film reel and torn celluloid strip in the right zone, approximately `62%-98%` of the frame width.
+- Keep the film texture understated rather than obscuring the text or making the frame muddy.
+- Suitable output: landscape `16:9`.
+
+### Style C — Monochrome Subway Portrait & Motion Blur
+
+- Use a full-bleed, high-contrast black-and-white photo or video of a person with long hair inside a graffiti-marked subway car.
+- Center bold, all-caps, condensed sans-serif white text across the middle/lower-middle of the frame, approximately `45%-75%` of the frame height.
+- Switch lyric phrases rapidly on vocal beats.
+- Apply strong directional or radial motion-blur streaks.
+- Add controlled monochrome film grain.
+- Do not allow motion blur or grain to reduce lyric readability.
+- Suitable output: portrait `9:16`.
+
+### Style D — Jewel-Case CD & Editorial Serif
+
+- Use a black background.
+- Split the composition into two zones:
+  - left: lyric typography across approximately `8%-58%` of the width
+  - right: a clear plastic CD jewel case across approximately `62%-96%` of the width
+- Put "Nota de Plata" graphic artwork on the CD or jewel-case artwork.
+- Use a classic high-contrast editorial serif in white.
+- Begin with an initial crimson/red wash or tint, then settle into crisp white contrast.
+- Show short lyric lines sequentially on the left.
+- Render the jewel case as a clear object with visible reflections and realistic edges.
+- Suitable output: landscape `16:9`.
+
+### Style E — Multi-Color Neon Kinetic Typography
+
+- Use a near-black textured background in `#070709`.
+- Add faint floating specks.
+- Combine bold rounded typography with short, punchy kinetic text movements.
+- Use a mix of vivid neon colors, including white, magenta, cyan, hot/pink, lime green, yellow, and orange where appropriate.
+- Match color changes to lyric impact or beat accents.
+- Add colored glow halos around selected words or lines.
+- Keep the movement bold and energetic without causing unreadable overlap.
+- Suitable output: square `1:1`.
+
+### Style F — Reference Pending
+
+- Do not guess or generate a replacement look for this style.
+- Show this style in the selector only after the implementation has a clear reference or written specification.
+- Before it is specified, use an explicit disabled "Reference pending" state.
+- Do not silently alias Style F to Style A, B, C, D, or E.
+
+## Inputs
+
+The visualizer receives:
+
+- An audio track
+- Lyric text
+- A list of uploaded video clips, where available
+- Optional transparent PNG/WebP assets that contain one meaningful object with no background, such as a flower, pawn, or tree
+- Optional visual references supplied by the user
+- User-provided font preferences, where the existing caption-style controls are applicable
+
+### Asset and reference handling
+
+- Treat every visual reference as stylistic guidance for the selected preset.
+- Do not copy a user reference's logos, people, or copyrighted art as a direct recreation unless the user provides ownership or a permitted demo asset.
+- Use uploaded PNG/WebP assets only where a composition calls for a meaningful object.
+- If no reference or asset is available, provide a tasteful generated fallback based only on the named style.
+- Use CSS, SVG, Canvas, or Remotion primitives for raindrops, specks, reflections, blur, grain, borders, and film textures; do not create fake assets named as supplied files.
+- Label demo placeholders clearly during development.
+
+## Primary mode: Visualizer
+
+Use this mode when no usable footage is uploaded, or when the user has not uploaded the amount of footage required for the collage mode below.
+
+### Visual direction
+
+- Use a solid or subtly animated black background
+- Keep the composition clear and premium
+- Make lyrics the visual center of the frame
+- Emphasize the most impactful words of every lyric line
+- Allow the emphasized words to use larger type, alternate fonts, or stronger contrast
+- Animate emphasized words as memorable pop moments
+- Use raindrop effects in front of the composition
+- Trigger short pop effects on musical beats
+- Preserve readability while the effects are active
+
+### Raindrop effect
+
+- Render raindrops and streaks across the foreground
+- Keep the effect subtle enough that it does not hide the lyrics
+- Avoid a full-screen effect that makes the visual look noisy or repetitive
+- Spread, opacity, speed, and size must remain visually controlled
+
+### Transparent-object assets
+
+- Place supplied no-background objects into the scene
+- Match an object's size and position to the lyric or song mood
+- Use the objects to create depth behind, around, or above the lyrics
+- Do not repeat one object continuously unless it supports the mood
+- Do not stretch or distort the source assets
+- Respect the object's alpha channel
+
+## Lyric behavior
+
+Lyrics must behave like a live performance, not as static captions that highlight one word after another.
+
+### Live lyric layout
+
+- Display lyric groups dynamically as the song progresses
+- Give new lines room to enter without pushing existing text into unreadable positions
+- Move completed or older lines away gradually
+- Avoid abrupt jumps when a line changes
+- Keep 2–4 words together when they belong to the same phrase
+- Reserve safe space for the lower interface controls and the bottom 15% of the frame
+
+### Timing
+
+- Sync lyric text to the available word timing data
+- If word timing is unavailable, derive approximate timing from the lyric structure and do not let text overlap
+- Never use a word highlight as the only lyric animation
+- Highlight or animate each active word with the existing karaoke timing rules
+
+### Impact words
+
+- Identify impactful words from the lyric content
+- Emphasize only a small number of words per line
+- Increase visual weight rather than applying a generic preset to every word
+- Avoid emphasizing pronouns and unimportant stopwords unless they carry meaning in context
+- Keep the exact sung lyrics unchanged
+- Preserve Romanian comma-below letters: `ă`, `â`, `î`, `ș`, `ț`
+
+## Beat effects
+
+- Detect beats and downbeats from the existing music-analysis data
+- Keep pop effects short and synchronized to beat transients
+- Use one primary effect per beat
+- Do not combine shake, flash, punch, and strobe at the same moment
+- Faces and primary lyric text must remain readable
+- No heavy effect should run across the full clip
+
+## Footage mode: slow collage
+
+When uploaded clips have less than 50 seconds of combined usable duration:
+
+- Create a slow-motion collage from every uploaded clip
+- Cover the full song or visualizer duration using the available footage
+- Slow clips down as needed, but do not reduce them below `0.5×` speed
+- Use the available footage evenly rather than repeating one clip too quickly
+- Apply the visualizer's live lyric layout and beat effects over the collage
+- Prioritize readable motion and meaningful subjects
+- Avoid harsh, random cuts
+- Use slow color and motion transitions where they improve continuity
+
+## Footage mode: standard
+
+When uploaded clips have 50 seconds or more of combined usable duration:
+
+- Use the existing Refrencut shot-selection and beat-cutting behavior
+- Add the visualizer lyric treatment as an overlay
+- Keep the existing hook-first and 9:16 crop rules
+
+## Output requirements
+
+- 1080×1920 portrait composition
+- 30 fps
+- Same composition used for both preview and final MP4 render
+- The final MP4 must match the editor preview
+- Supporting assets must be loaded without network calls at render time
+- The implementation must work with missing or unavailable image assets
+
+## Design-system constraints
+
+- Work within the existing Refrencut visual-editor design system
+- The visualizer itself may use stronger artist-style colors, but UI controls must use only the approved design-system tokens
+- The Export button remains the only gradient CTA
+- Do not add more accent colors to UI controls
+- Preserve the existing caption font pool and caption-style format
+
+## Acceptance criteria
+
+The task is complete when:
+
+- [ ] Six style presets are represented in the UI, with Style F clearly marked pending until a specification is supplied
+- [ ] Style A uses rain/glass, neon cyan-blue accents, 2-4 word lyric clusters, and bottom reflection
+- [ ] Style B uses the left/center-left editorial-serif lyric zone and the right distressed film-reel/starfield zone
+- [ ] Style C uses monochrome subway portrait footage, lower-middle condensed text, motion streaks, and film grain
+- [ ] Style D uses the left editorial-serif zone and the right clear CD jewel-case with "Nota de Plata" artwork
+- [ ] Style E uses near-black texture, neon kinetic typography, colored glows, and faint floating specks
+- [ ] The visualizer renders with no uploaded footage
+- [ ] Lyrics are readable and synchronized to the audio
+- [ ] Impact words are visibly differentiated
+- [ ] Lyrics move live between phrases instead of appearing as a one-after-another static highlight
+- [ ] Pop effects occur on beats and remain short
+- [ ] The raindrop effect is visible but not distracting
+- [ ] Supplied transparent objects render without visible backgrounds
+- [ ] Missing assets do not crash the composition
+- [ ] Less than 50 seconds of footage produces a slowed collage using the available clips
+- [ ] At least 50 seconds of footage uses normal beat-cutting behavior
+- [ ] Preview and export have matching 1080×1920, 30 fps output
+- [ ] Romanian lyrics preserve `ș` and `ț` correctly
+
+## Verification
+
+Before finishing:
+
+1. Test with no uploaded footage
+2. Test with one short MP4 clip
+3. Test with multiple short MP4 clips totaling less than 50 seconds
+4. Test with multiple clips totaling at least 50 seconds
+5. Test with mixed Romanian and English lyric lines
+6. Test with missing transparent assets
+7. Test with and without word timing data
+8. Compare the editor preview against the rendered MP4
+
+## Implementation constraints
+
+- Reuse the existing `Project`, beat markers, caption style, and Remotion composition architecture
+- Do not hardcode one fixed lyric layout for every song
+- Do not invent a visible asset if the user has not provided one
+- Do not reinterpret or translate the supplied lyrics
+- Keep the implementation modular so that lyric layout, beat effects, raindrops, and asset placement can be adjusted independently
