@@ -1,0 +1,27 @@
+[project]
+name = "refrencut-api"
+version = "0.1.0"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "fastapi[standard]>=0.168.0",
+    "google-genai>=3.9.0",
+    "httpx>=0.29.0",
+    "librosa>=1.0.1",
+    "numpy>=2.5.5",
+    "pydantic>=2.14.4",
+    "python-dotenv>=1.2.4",
+    "python-multipart>=0.0.34",
+    "replicate>=1.0.7",
+    "soundfile>=0.14.0",
+]
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]
+markers = ["render: needs the render service running", "live: calls real external APIs"]
+addopts = "-m 'not render and not live'"
+
+[dependency-groups]
+dev = [
+    "pytest>=9.2.0",
+]
