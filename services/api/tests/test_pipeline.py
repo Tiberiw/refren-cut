@@ -782,3 +782,25 @@ def test_under_20s_of_footage_makes_the_generated_visualizer_without_watching_it
 def test_clip_cards_know_the_video_size(job, paths):
     pipeline.run_job_sync(job, fake_services(Calls(), footage_seconds=6.0))  # 12 s: the 16:9 visualizer
     assert all((c.width, c.height) == (1920, 1080) for c in jobs.view(job).clips)
+
+
+# ---------- trend versions need a normal edit; the judge knows the reel kind ----------
+
+@pytest.mark.parametrize("seconds", [6.0, 15.0])     # 12 s: the 16:9 visualizer; 30 s: the slow collage
+def test_too_little_footage_for_a_normal_edit_means_no_trend_versions(job, paths, seconds):
+    _with_brief(job, paths, brief=BRIEF.model_copy(update={"profile": {"cuts_per_s": 0.5, "duration": 25.0}}))
+    calls = Calls()
+    pipeline.run_job_sync(job, fake_services(calls, footage_seconds=seconds))
+    assert sorted(job.clips) == ["c1", "c2", "c3", "c4"]
+    assert not any(b["plan"].trend for b in calls.built)
+    assert any("no TikTok trend versions" in line.msg for line in job.log)
+    assert jobs.view(job).benchmark is not None          # the trends panel still shows
+
+
+def test_the_judge_is_told_the_reel_kind(job, paths):
+    calls = Calls()
+    s = fake_services(calls, footage_seconds=6.0)
+    pipeline.run_job_sync(job, s)
+    judge_prompt = s.llm.prompts[-1]
+    assert '"reel_kind": "visualizer"' in judge_prompt and '"format": "16:9"' in judge_prompt
+    assert "no cuts and no footage are by design" in judge_prompt

@@ -56,7 +56,14 @@ This section is the source for the effects prompt (`services/api/prompts/effects
 - When a job has a TikTok benchmark (`services/api/benchmark.py`), the planner and the judge get a trend brief: what the top 20% of current TikToks in the genre and country do differently from the bottom 20%, ranked by (shares + saves) / views, with both numbers.
 - **Clips 1–3 keep our rules.** The AI's pick becomes **two TikTok trend versions (clips 4–5)**: cut at the winners' pace (one cut every 1 / winners' cuts-per-second, 0.6–4 s) **still on beats**, at the winners' length (20–50 s), opening on a chorus or hook. Everything else (footage, packs, captions) follows the rules above.
 - Scores are quality only. Following the trend never raises or lowers a score; a trend version gets a "matches N/4 winning patterns" tag instead.
+- Trend versions only for the normal beat-cut edit (40 s of footage or more). With less footage (slow collage or 16:9 visualizer) the job makes 4 clips; the trend panel still shows.
 - No benchmark, or it failed: 4 clips, these rules alone, exactly as before.
+
+## Judge: each kind of reel against its own goal
+- **Edit / overlay** (40 s of footage or more, 9:16): hook in the first 2 s, cuts on the beat, synced captions, good footage (overlay: also readable lyrics).
+- **Collage** (20–40 s of footage, 9:16): smooth, even use of the clips, readable synced lyrics. Few cuts and some repetition are by design.
+- **Visualizer** (under 20 s of footage, 16:9): lyric sync and progressive reveal, typography, the generated image fitting the song, readable text. 16:9, no cuts and no footage are by design.
+- Code tells the judge the kind (`reel_kind`, `format`); the judge never takes points off a kind for what it is made to be.
 
 ## Captions
 - Word-by-word karaoke highlight, **4–6 words per line**, timed to the vocals. Mixed sizes: the longest word of each line big in the caption font, the others small in a lighter font (Poppins Medium).

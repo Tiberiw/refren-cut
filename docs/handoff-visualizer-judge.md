@@ -1,5 +1,7 @@
 # Handoff for Tibi: the judge scores visualizer reels unfairly (13 Dec)
 
+**Done (13 Dec, merged into main):** steps 1 and 2. `_facts` sends `reel_kind` (`edit`, `overlay`, `collage`, `visualizer`) and `format`; `prompts/judge.md` scores each kind against its own goal (rule in `docs/editing-rules.md`, "Judge"). Step 3 (sort kinds separately) not done.
+
 Branch: `visualizer-16x9` (not merged yet). Spec: `tasks/visualizer.md`.
 
 ## The problem

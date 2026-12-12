@@ -121,6 +121,9 @@ def _facts(p: Project) -> dict:
     sung = sum(w.end - w.start for line in p.captions for w in line.words)
     first_word = min((w.start for line in p.captions for w in line.words), default=None)
     return {
+        # what kind of reel this is, so the judge scores it against its own goal (docs/editing-rules.md, Judge)
+        "reel_kind": p.visual.mode if p.visual else "edit",
+        "format": "16:9" if p.width > p.height else "9:16",
         "hook_in_first_2s": p.part in ("chorus", "hook", "prechorus_chorus") or (first_word or 99) < 2.0,
         "cuts": max(len(p.shots) - 1, 0),
         "caption_coverage_pct": round(100 * sung / p.length) if p.length else 0,
@@ -470,9 +473,14 @@ def _run(job: jobs.Job, s: Services) -> None:
     # ---- plan ----
     job.status = "planning"
     jobs.set_step(job, "plan", "active")
+    # Trend versions change the cut pace, so they need the normal beat-cut edit (enough footage for it)
+    from project import COLLAGE_UNDER_S
+    trend = benchmark.trend_edit(brief)
+    if trend and sum(durations.values()) < COLLAGE_UNDER_S:
+        jobs.log(job, f"Under {COLLAGE_UNDER_S:.0f} s of footage: no TikTok trend versions (they change the cut pace)")
+        trend = None
     plans = plan_clips(s.llm, moments=moments, shots=shots, user_length=job.clip_length, debug_dir=debug,
-                       trends=trends, hashtags=brief.hashtags if brief else None,
-                       trend=benchmark.trend_edit(brief))
+                       trends=trends, hashtags=brief.hashtags if brief else None, trend=trend)
     _save(analysis / "plans.json", plans)
     job.looks = s.looks()
     for i, p in enumerate(plans.clips):
