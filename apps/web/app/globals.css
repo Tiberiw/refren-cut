@@ -31,3 +31,24 @@ body {
   background: var(--color-void);
   color: var(--color-primary);
 }
+
+/* Live screen animations */
+@keyframes fadein {
+  from { opacity: 0; transform: translateY(4px); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes wave-draw {
+  from { clip-path: inset(0 100% 0 0); }
+  to { clip-path: inset(0 0 0 0); }
+}
+@keyframes beat-pop {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes scan {
+  from { left: 0%; }
+  to { left: 100%; }
+}
+.wave-draw { animation: wave-draw 1.6s ease-out both; }
+.beat-dot { animation: beat-pop 300ms ease-out both; }
+.scan-line { animation: scan 2.4s linear infinite; }

@@ -1,0 +1,104 @@
+"use client";
+
+import { useState } from "react";
+import { Card } from "@/components/ds/Card";
+import { type ClipView, downloadUrl } from "@/lib/api";
+import { PART_LABEL } from "@/lib/format";
+
+type Props = {
+  jobId: string;
+  clip: ClipView;
+  rank: number | null; // shown once the job is sorted
+  originalRank?: number | null; // for variants: rank of the clip it varies
+  onEdit: (clipId: string) => void;
+  onVariant: (clipId: string) => void;
+  compact?: boolean;
+};
+
+const BTN = "h-8 rounded-lg bg-control px-3 text-xs text-primary transition hover:bg-subtle disabled:text-muted";
+
+function Badge({ clip, rank, originalRank }: Pick<Props, "clip" | "rank" | "originalRank">) {
+  if (clip.variant_of) {
+    return <span className="text-xs text-muted">variant of #{originalRank ?? "?"}</span>;
+  }
+  if (rank === null) return null;
+  return (
+    <span className="tabular text-sm font-semibold text-primary">
+      {clip.score === null ? `#${rank}` : `#${rank} · ${clip.score.toFixed(1)}`}
+    </span>
+  );
+}
+
+/** One result: 9:16 player on void, rank + score, part + length, reason, TikTok caption, actions. */
+export function ClipCard({ jobId, clip, rank, originalRank, onEdit, onVariant, compact = false }: Props) {
+  const [hover, setHover] = useState(false);
+  const [copied, setCopied] = useState(false);
+  const ready = clip.status === "ready" || clip.status === "updating";
+  const length = `${Math.round(clip.length)}s`;
+
+  async function copy() {
+    await navigator.clipboard?.writeText(clip.tiktok_caption);
+    setCopied(true);
+    setTimeout(() => setCopied(false), 1500);
+  }
+
+  return (
+    <Card
+      data-testid="clip-card"
+      data-clip={clip.clip_id}
+      selected={hover && ready}
+      onMouseEnter={() => setHover(true)}
+      onMouseLeave={() => setHover(false)}
+      className="flex min-w-0 flex-col gap-3 p-3"
+    >
+      <div className="flex h-6 items-center justify-between">
+        <Badge clip={clip} rank={rank} originalRank={originalRank} />
+        {clip.ai_pick && (
+          <span className="rounded-full bg-yellow px-2 py-0.5 text-[11px] font-bold text-void">AI&apos;s pick · {length}</span>
+        )}
+      </div>
+      <div className={`relative mx-auto aspect-[9/16] max-w-full overflow-hidden rounded-lg bg-void ${
+        compact ? "h-44" : "h-[min(52vh,460px)]"}`}>
+        {ready && clip.video_url ? (
+          <video src={clip.video_url} controls preload="metadata" playsInline className="h-full w-full object-contain" />
+        ) : (
+          <div className="grid h-full place-items-center text-xs text-muted">
+            {clip.status === "failed" ? "Couldn't render this clip" : ready ? "No preview" : (
+              <span className="flex items-center gap-2">
+                <span className="h-2 w-2 animate-pulse rounded-full bg-purple" />
+                Rendering…
+              </span>
+            )}
+          </div>
+        )}
+        {clip.status === "updating" && (
+          <div className="absolute inset-0 grid place-items-center bg-void/70 text-sm text-primary">Updating…</div>
+        )}
+      </div>
+      <div className="text-xs text-muted">
+        {PART_LABEL[clip.part]}
+        {!clip.ai_pick && ` · ${length}`}
+      </div>
+      {!compact && (
+        <>
+          <p className="text-sm leading-snug text-primary">{clip.reason}</p>
+          <div className="flex items-start gap-2 rounded-lg bg-panel p-2">
+            <p className="min-w-0 flex-1 break-words text-xs text-muted">{clip.tiktok_caption}</p>
+            <button type="button" aria-label="Copy caption" onClick={copy}
+                    className="shrink-0 rounded-md bg-control px-2 py-1 text-[11px] text-primary hover:bg-subtle">
+              {copied ? "Copied" : "Copy"}
+            </button>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <button type="button" className={BTN} disabled={!ready} onClick={() => onEdit(clip.clip_id)}>Edit</button>
+            <a className={`${BTN} inline-flex items-center`} href={downloadUrl(jobId, clip.clip_id)}
+               aria-disabled={!ready}>Download</a>
+            <button type="button" className={BTN} disabled={!ready} onClick={() => onVariant(clip.clip_id)}>
+              Make another version
+            </button>
+          </div>
+        </>
+      )}
+    </Card>
+  );
+}

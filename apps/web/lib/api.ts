@@ -107,3 +107,7 @@ export function downloadUrl(jobId: string, clipId: string): string {
 export function getProject(jobId: string, clipId: string): Promise<Project> {
   return request(`/jobs/${jobId}/clips/${clipId}/project`);
 }
+
+export function makeVariant(jobId: string, clipId: string): Promise<{ clip_id: string }> {
+  return request(`/jobs/${jobId}/clips/${clipId}/variant`, { method: "POST" });
+}
