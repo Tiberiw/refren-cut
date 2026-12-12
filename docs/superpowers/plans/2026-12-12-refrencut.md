@@ -151,12 +151,48 @@ interface JobView {
 | Phase | Time | Tibi (API + planner) | Media engineer | Frontend |
 | --- | --- | --- | --- | --- |
 | 0 | 10:00–10:45 | Task 1, Task 3 | Task 2 (gate) | Task 13 |
-| 1 | 10:45–13:00 | Tasks 4, 5 | Tasks 6–12 | Tasks 14, 15 |
+| 1 | 10:45–13:00 | Tasks 4, 5, 8, 9 | Tasks 6, 7, 10, 11, 12 | Tasks 14, 15 |
 | E2E | 13:00 | Task 16 | Task 16 | Task 16 |
 | 2 | 13:00–19:00 | Tasks 17, 18 | Task 22 (polish), Task 12 hardening | Tasks 19–21 |
 | 3 | 19:00–21:00 | Task 25 | Task 25 | Task 23 (nice), Task 25 |
 
 Task 24 (Gemini effects pass) only if everything else is solid.
+
+## Parallel sessions (lanes)
+
+The work runs in 3 Claude Code sessions, one per lane. Each lane **owns its files**; a session never edits another lane's files. If it needs a change there, it asks that lane. This replaces the owner table above where they differ.
+
+| Lane | Tasks | Owns (only this lane edits) |
+| --- | --- | --- |
+| **A. API and brains** (Tibi) | 1, 3, 4, 5, 8, 9, 16, 17, 18, 24, 25 | `shared/`, `services/api/{config,models,jobs,main,llm,planner,judge,edits,pipeline,lyrics}.py`, `services/api/analysis/{voice,footage}.py`, `services/api/prompts/`, docs |
+| **B. Media and video** | 2, 6, 7, 10, 11, 12, 22 | `services/api/analysis/{media,song,markers}.py`, `services/api/{packs,captions,project,render}.py`, `packages/composition/**` except `edits.ts`, `services/render/**` |
+| **C. Frontend** | 13, 14, 15, 19, 20, 21, 23 | `apps/web/**`, `packages/composition/src/edits.ts` (+ its test) |
+
+Each lane has its own tests under `services/api/tests/test_<module>.py` or next to its TS files, so test files never collide either.
+
+**Start-up order (10:00)**
+
+1. Lane A does Task 1 and Task 3 first (about 30–40 min) and pushes them. **The shared contracts (`shared/limits.json`, `models.py`, `types.ts`, the fixture project) are frozen after that.** A change to them is announced to all lanes and made only by Lane A.
+2. Meanwhile Lane B runs the Remotion spike (Task 2) and Lane C builds the design system (Task 13). Neither needs the contracts.
+3. After Task 3 lands, B and C pull and continue.
+
+**Working alone until 13:00.** Every lane can test without the others: Lane A uses `FakeLlm` and fake services; Lane B uses the fixture project and recorded API fixtures; Lane C uses `?fake=1` (a scripted `JobView`) and the fixture project in the Player.
+
+**Dependencies between lanes**
+
+| Needs | From | Before task |
+| --- | --- | --- |
+| `lyrics.normalise`, `repeated_block` | A (Task 8) | B Task 7 (fake it with a local stub until then) |
+| `build_project`, `validate_project` | B (Task 10) | A Tasks 16, 18; C Task 19 parity test |
+| `<Clip>` composition | B (Task 11) | C Task 20 (Player) |
+| `render_clip` + render service | B (Task 12) | A Task 16 |
+| Edit routes | A (Task 18) | C Tasks 20–21 save/actions (use fake responses until then) |
+
+**Git.** Everyone works on `main` of `origin` (GitHub), pulling with `git pull --rebase` before every commit and pushing after each finished task. Small commits. From 13:00 run that lane's tests before pushing. Sessions on the same laptop each use their own git worktree (`superpowers:using-git-worktrees`) so they don't share a working folder.
+
+**13:00 integration (Task 16).** Lane A leads; B and C stop new work, pull, and fix what breaks in their own files until one real job runs end to end.
+
+**Kick-off prompt for a lane session:** "Read `CLAUDE.md`, the spec and this plan. You are Lane X. Execute your lane's tasks in order with superpowers:executing-plans. Only edit files your lane owns. Pull before you start each task; commit and push after each."
 
 ---
 
@@ -315,7 +351,7 @@ def test_prompt_and_response_saved(tmp_path, moments): plan_clips(FakeLlm([good]
 - [ ] **Step 1: Failing tests.** `test_kicks_are_positions_1_and_3`; `test_snap_picks_nearest`; `test_moments_start_on_downbeats(allin1_fixture)`; `test_prechorus_chorus_moment_starts_at_prechorus`; `test_no_chorus_uses_repeated_lyrics` (allin1 fixture with labels changed to `verse` → at least one `chorus` moment at the repeated block's first word downbeat); `test_fallback_when_replicate_fails(monkeypatch)` (replicate raises → beats non-empty, downbeats every 4th).
 - [ ] **Step 2:** FAIL. **Step 3:** Implement. **Step 4:** PASS. **Step 5: Commit** `feat(analysis): song structure, markers, moments`.
 
-### Task 8: Lyrics, vocals and word timing (Media)
+### Task 8: Lyrics, vocals and word timing (Tibi)
 
 **Files:**
 - Create: `services/api/lyrics.py`, `services/api/analysis/voice.py`
@@ -337,7 +373,7 @@ def test_alignment_failure_raises_clear_error(monkeypatch): ...  # VoiceError("L
 
 - [ ] **Step 2:** FAIL. **Step 3:** Implement with httpx against `https://api.elevenlabs.io/v1/audio-isolation` and `/v1/forced-alignment`, header `xi-api-key`. **Step 4:** PASS. **Step 5: Commit** `feat(analysis): lyrics, vocals, word timing`.
 
-### Task 9: Footage analysis with Gemini (Media)
+### Task 9: Footage analysis with Gemini (Tibi)
 
 **Files:**
 - Create: `services/api/analysis/footage.py`, `services/api/prompts/footage.md`
