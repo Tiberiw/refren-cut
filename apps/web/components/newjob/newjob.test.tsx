@@ -1,0 +1,125 @@
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+vi.mock("@/lib/api", () => ({
+  API_BASE: "http://api.test",
+  getFonts: vi.fn(async () => [
+    { family: "Anton", file: "Anton-Regular.ttf", size: 100, moods: [] },
+    { family: "Poppins ExtraBold", file: "Poppins-ExtraBold.ttf", size: 88, moods: [] },
+  ]),
+  createJob: vi.fn(),
+  ApiError: class ApiError extends Error {
+    status: number;
+    constructor(status: number, message: string) {
+      super(message);
+      this.status = status;
+    }
+  },
+}));
+
+import * as api from "@/lib/api";
+import { NewJobForm } from "./NewJobForm";
+
+const song = new File(["RIFF"], "song.wav", { type: "audio/wav" });
+const clip = new File(["x"], "clip.mp4", { type: "video/mp4" });
+
+function drop(testId: string, files: File[]) {
+  fireEvent.drop(screen.getByTestId(testId), { dataTransfer: { files } });
+}
+
+async function setup(onCreated = vi.fn()) {
+  render(<NewJobForm onCreated={onCreated} />);
+  await screen.findByRole("option", { name: "Anton" });
+  return onCreated;
+}
+
+function fillAll() {
+  drop("drop-song", [song]);
+  fireEvent.change(screen.getByLabelText("Lyrics"), { target: { value: "Ține-mă aproape" } });
+  drop("drop-footage", [clip]);
+}
+
+describe("New job", () => {
+  beforeEach(() => {
+    vi.mocked(api.createJob).mockReset();
+  });
+
+  it("Generate stays disabled until song, lyrics and footage are present", async () => {
+    await setup();
+    const generate = screen.getByRole("button", { name: /Generate/ });
+    expect(generate).toHaveProperty("disabled", true);
+    drop("drop-song", [song]);
+    fireEvent.change(screen.getByLabelText("Lyrics"), { target: { value: "la la" } });
+    expect(generate).toHaveProperty("disabled", true);
+    drop("drop-footage", [clip]);
+    expect(generate).toHaveProperty("disabled", false);
+  });
+
+  it("clip length slider is 20–40 s, default 30", async () => {
+    await setup();
+    const slider = screen.getByRole("slider", { name: "Clip length" });
+    expect(slider.getAttribute("min")).toBe("20");
+    expect(slider.getAttribute("max")).toBe("40");
+    expect((slider as HTMLInputElement).value).toBe("30");
+  });
+
+  it("defaults to Poppins ExtraBold and the Classic colours", async () => {
+    await setup();
+    expect((screen.getByLabelText("Font") as HTMLSelectElement).value).toBe("Poppins ExtraBold");
+    expect(screen.getByTestId("preview-word-0").style.color).toBe("rgb(255, 229, 0)");
+  });
+
+  it("preset Neon sets all three colours", async () => {
+    await setup();
+    fireEvent.click(screen.getByRole("button", { name: "Neon" }));
+    expect(screen.getByTestId("preview-word-0").style.color).toBe("rgb(57, 255, 20)");
+    expect(screen.getByTestId("preview-word-1").style.color).toBe("rgb(255, 255, 255)");
+    expect(screen.getByRole("button", { name: "Neon" }).getAttribute("aria-pressed")).toBe("true");
+  });
+
+  it("preview shows the Romanian sample with the first word highlighted", async () => {
+    await setup();
+    expect(screen.getByTestId("preview-word-0").textContent).toBe("ȚINE-MĂ");
+    expect(screen.getByTestId("preview-word-1").textContent).toBe("APROAPE");
+  });
+
+  it("dropping a .txt fills the lyrics box", async () => {
+    await setup();
+    const txt = new File(["Ţara mea"], "lyrics.txt", { type: "text/plain" });
+    await act(async () => drop("drop-lyrics", [txt]));
+    await waitFor(() => expect((screen.getByLabelText("Lyrics") as HTMLTextAreaElement).value).toBe("Ţara mea"));
+  });
+
+  it("sends the form and calls onCreated with the job id", async () => {
+    vi.mocked(api.createJob).mockResolvedValue({ job_id: "abc123" });
+    const onCreated = await setup();
+    fillAll();
+    fireEvent.click(screen.getByRole("button", { name: "Neon" }));
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: /Generate/ })));
+    const form = vi.mocked(api.createJob).mock.calls[0][0];
+    expect(form.song).toBe(song);
+    expect(form.footage).toEqual([clip]);
+    expect(form.clipLength).toBe(30);
+    expect(form.captionStyle).toEqual({ font: "Poppins ExtraBold", highlight: "#39FF14", text: "#FFFFFF",
+                                        outline: "#000000" });
+    expect(onCreated).toHaveBeenCalledWith("abc123");
+  });
+
+  it("shows a clear message when a job is already running", async () => {
+    vi.mocked(api.createJob).mockImplementation(async () => {
+      throw new api.ApiError(409, "A job is already running. Wait for it to finish.");
+    });
+    await setup();
+    fillAll();
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: /Generate/ })));
+    expect(await screen.findByText(/A job is already running/)).toBeTruthy();
+  });
+
+  it("removes a footage file", async () => {
+    await setup();
+    drop("drop-footage", [clip, new File(["y"], "b.mov")]);
+    fireEvent.click(screen.getByRole("button", { name: "Remove clip.mp4" }));
+    expect(screen.queryByText("clip.mp4")).toBeNull();
+    expect(screen.getByText("b.mov")).toBeTruthy();
+  });
+});

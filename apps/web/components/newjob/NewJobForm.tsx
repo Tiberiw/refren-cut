@@ -1,0 +1,156 @@
+"use client";
+
+import type { CaptionStyle } from "@composition/types";
+import { useEffect, useMemo, useState } from "react";
+import { CtaButton } from "@/components/ds/CtaButton";
+import { DropZone } from "@/components/ds/DropZone";
+import { AppMark, Header } from "@/components/ds/Header";
+import { Slider } from "@/components/ds/Slider";
+import { ApiError, createJob, type FontEntry, getFonts } from "@/lib/api";
+import { DEFAULT_CAPTION_STYLE } from "@/lib/captionPresets";
+import { useFontFaces } from "@/lib/useFontFaces";
+import { CaptionStylePanel } from "./CaptionStylePanel";
+import { MiniWaveform } from "./MiniWaveform";
+
+function objectUrl(f: File): string | undefined {
+  return typeof URL !== "undefined" && URL.createObjectURL ? URL.createObjectURL(f) : undefined;
+}
+
+function FootageThumb({ file, onRemove }: { file: File; onRemove: () => void }) {
+  const url = useMemo(() => objectUrl(file), [file]);
+  return (
+    <div className="group relative flex w-24 flex-col gap-1">
+      <div className="aspect-video overflow-hidden rounded-lg border border-subtle bg-surface">
+        {url && <video src={`${url}#t=1`} muted preload="metadata" className="h-full w-full object-cover" />}
+      </div>
+      <span className="truncate text-[11px] text-muted">{file.name}</span>
+      <button
+        type="button"
+        aria-label={`Remove ${file.name}`}
+        onClick={onRemove}
+        className="absolute right-1 top-1 hidden h-5 w-5 place-items-center rounded-full bg-void/80 text-xs text-primary group-hover:grid"
+      >
+        ×
+      </button>
+    </div>
+  );
+}
+
+function Field({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <section className="flex flex-col gap-2">
+      <h2 className="text-[11px] font-semibold uppercase tracking-wider text-muted">{label}</h2>
+      {children}
+    </section>
+  );
+}
+
+export function NewJobForm({ onCreated }: { onCreated: (jobId: string) => void }) {
+  const [fonts, setFonts] = useState<FontEntry[]>([]);
+  const [song, setSong] = useState<File | null>(null);
+  const [lyrics, setLyrics] = useState("");
+  const [footage, setFootage] = useState<File[]>([]);
+  const [clipLength, setClipLength] = useState(30);
+  const [style, setStyle] = useState<CaptionStyle>(DEFAULT_CAPTION_STYLE);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    getFonts().then(setFonts).catch(() => setError("Can't reach the API. Is it running on port 8000?"));
+  }, []);
+  useFontFaces(fonts);
+
+  const ready = !!song && lyrics.trim().length > 0 && footage.length > 0 && !busy;
+
+  async function generate() {
+    if (!song) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const { job_id } = await createJob({ song, lyrics, footage, clipLength, captionStyle: style });
+      onCreated(job_id);
+    } catch (e) {
+      setError(e instanceof ApiError ? e.message : "Something went wrong. Try again.");
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="flex min-h-screen flex-col">
+      <Header
+        left={<AppMark />}
+        center={<span className="text-muted">New job</span>}
+        right={
+          <CtaButton disabled={!ready} onClick={generate}>
+            {busy ? "Starting…" : "Generate ▸"}
+          </CtaButton>
+        }
+      />
+      <main className="mx-auto grid w-full max-w-6xl flex-1 gap-8 p-8 lg:grid-cols-[1fr_1fr]">
+        <div className="flex flex-col gap-6">
+          <Field label="Song">
+            <DropZone
+              testId="drop-song"
+              accept=".wav,.mp3"
+              onFiles={([f]) => setSong(f)}
+              label={song ? song.name : "Drop a .wav or .mp3, or click to browse"}
+              hint={song ? "Click or drop to replace" : undefined}
+            >
+              <div className="flex flex-col gap-2">
+                <span className="text-sm text-primary">{song ? song.name : "Drop a .wav or .mp3, or click to browse"}</span>
+                {song && <MiniWaveform file={song} />}
+              </div>
+            </DropZone>
+          </Field>
+          <Field label="Lyrics">
+            <DropZone
+              testId="drop-lyrics"
+              accept=".txt"
+              onFiles={async ([f]) => setLyrics(await f.text())}
+              label="Drop a .txt"
+            >
+              <span className="text-xs text-muted">Paste below, or drop a .txt here. Write them as sung (repeat the chorus).</span>
+            </DropZone>
+            <textarea
+              aria-label="Lyrics"
+              value={lyrics}
+              onChange={(e) => setLyrics(e.target.value)}
+              rows={7}
+              placeholder="Ține-mă aproape…"
+              className="resize-y rounded-xl border border-subtle bg-panel p-3 text-sm text-primary outline-none placeholder:text-muted focus:border-purple"
+            />
+          </Field>
+          <Field label="Footage">
+            <DropZone
+              testId="drop-footage"
+              accept=".mp4,.mov"
+              multiple
+              onFiles={(fs) => setFootage((cur) => [...cur, ...fs])}
+              label="Drop .mp4 or .mov files, or click to browse"
+              hint="Short clips are used as they are; long ones are split into their best shots."
+            />
+            {footage.length > 0 && (
+              <div className="flex flex-wrap gap-3">
+                {footage.map((f, i) => (
+                  <FootageThumb key={`${f.name}-${i}`} file={f}
+                                onRemove={() => setFootage((cur) => cur.filter((_, j) => j !== i))} />
+                ))}
+              </div>
+            )}
+          </Field>
+          <Field label="Clip length">
+            <Slider label="Clip length" value={clipLength} min={20} max={40} step={1} onChange={setClipLength}
+                    format={(v) => `${v}s`} showValue />
+            <span className="text-xs text-muted">3 clips at this length, plus one where the AI picks the length.</span>
+          </Field>
+          {error && <p role="alert" className="rounded-lg border border-subtle bg-panel p-3 text-sm text-primary">{error}</p>}
+        </div>
+        <Field label="Caption style">
+          <div className="rounded-xl border border-subtle bg-panel p-4">
+            <CaptionStylePanel value={style} onChange={setStyle} fonts={fonts} />
+          </div>
+        </Field>
+      </main>
+    </div>
+  );
+}

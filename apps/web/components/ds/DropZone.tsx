@@ -10,15 +10,16 @@ type Props = {
   label: string;
   hint?: string;
   children?: ReactNode;
+  testId?: string;
 };
 
 /** Panel with a dashed hairline border; turns purple on drag-over; click opens the file browser. */
-export function DropZone({ accept, multiple = false, onFiles, label, hint, children }: Props) {
+export function DropZone({ accept, multiple = false, onFiles, label, hint, children, testId = "dropzone" }: Props) {
   const [over, setOver] = useState(false);
   const input = useRef<HTMLInputElement>(null);
   return (
     <div
-      data-testid="dropzone"
+      data-testid={testId}
       role="button"
       tabIndex={0}
       onClick={() => input.current?.click()}

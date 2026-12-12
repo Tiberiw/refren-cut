@@ -10,5 +10,10 @@ export default defineConfig({
     include: ["**/*.test.{ts,tsx}"],
     exclude: ["node_modules/**", ".next/**"],
   },
-  resolve: { alias: { "@": path.resolve(__dirname, ".") } },
+  resolve: {
+    alias: {
+      "@composition": path.resolve(__dirname, "../../packages/composition/src"),
+      "@": path.resolve(__dirname, "."),
+    },
+  },
 });

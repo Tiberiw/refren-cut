@@ -1,0 +1,109 @@
+// Client for the FastAPI backend. Types mirror services/api/models.py.
+import type { Adjustment, CaptionStyle, LookId, Part, Project, Section } from "@composition/types";
+
+export const API_BASE = process.env.NEXT_PUBLIC_API_BASE ?? "http://localhost:8000";
+
+export class ApiError extends Error {
+  constructor(public status: number, message: string) {
+    super(message);
+  }
+}
+
+export interface FontEntry {
+  family: string;
+  file: string;
+  size: number;
+  moods: string[];
+}
+
+export type StepState = "pending" | "active" | "done" | "skipped";
+export type ClipStatus = "planned" | "rendering" | "ready" | "updating" | "failed";
+
+export interface ClipView {
+  clip_id: string;
+  status: ClipStatus;
+  video_url: string | null;
+  part: Part;
+  length: number;
+  ai_pick: boolean;
+  score: number | null;
+  reason: string;
+  tiktok_caption: string;
+  variant_of: string | null;
+}
+
+export interface JobView {
+  id: string;
+  status: "analysing" | "planning" | "rendering" | "judging" | "done" | "failed";
+  error: string | null;
+  steps: { key: "song" | "lyrics" | "footage" | "plan" | "render" | "judge"; label: string; state: StepState }[];
+  log: { t: number; msg: string }[];
+  song: { duration: number; peaks: number[]; beats: number[]; sections: Section[] } | null;
+  shots: { id: string; thumb_url: string; score: number; tags: string[]; footage: string; start: number; end: number }[];
+  moments: { start: number; part: Part; lyric: string; energy: number }[];
+  clips: ClipView[];
+  sorted: boolean;
+  caption_style: CaptionStyle;
+  looks: Partial<Record<LookId, Adjustment>>;
+}
+
+export interface NewJobForm {
+  song: File | string; // string = a name in library/songs
+  lyrics: string;
+  footage: (File | string)[]; // string = a name in library/footage
+  clipLength: number;
+  captionStyle: CaptionStyle;
+}
+
+async function request<T>(path: string, init?: RequestInit): Promise<T> {
+  const res = await fetch(`${API_BASE}${path}`, init);
+  if (!res.ok) {
+    let msg = res.statusText;
+    try {
+      const body = await res.json();
+      msg = typeof body.detail === "string" ? body.detail : JSON.stringify(body.detail);
+    } catch {
+      /* keep statusText */
+    }
+    throw new ApiError(res.status, msg);
+  }
+  return res.json() as Promise<T>;
+}
+
+export async function getFonts(): Promise<FontEntry[]> {
+  return (await request<{ fonts: FontEntry[] }>("/fonts.json")).fonts;
+}
+
+export function fontUrl(file: string): string {
+  return `${API_BASE}/fonts/${file}`;
+}
+
+export async function createJob(form: NewJobForm): Promise<{ job_id: string }> {
+  const fd = new FormData();
+  if (typeof form.song === "string") fd.append("library_song", form.song);
+  else fd.append("song", form.song);
+  fd.append("lyrics", form.lyrics);
+  for (const f of form.footage) {
+    if (typeof f === "string") fd.append("library_footage", f);
+    else fd.append("footage", f);
+  }
+  fd.append("clip_length", String(form.clipLength));
+  fd.append("caption_style", JSON.stringify(form.captionStyle));
+  return request("/jobs", { method: "POST", body: fd });
+}
+
+export function getJob(id: string): Promise<JobView> {
+  return request(`/jobs/${id}`);
+}
+
+export function getLibrary(): Promise<{ songs: string[]; lyrics: string[]; footage: string[] }> {
+  return request("/library");
+}
+
+export function downloadUrl(jobId: string, clipId: string): string {
+  return `${API_BASE}/jobs/${jobId}/clips/${clipId}/download`;
+}
+
+export function getProject(jobId: string, clipId: string): Promise<Project> {
+  return request(`/jobs/${jobId}/clips/${clipId}/project`);
+}
