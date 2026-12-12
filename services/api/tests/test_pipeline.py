@@ -316,3 +316,88 @@ def test_identical_footage_files_make_one_proxy(paths):
     assert j.status == "done", j.error
     assert len(calls) == 1
     assert sorted(p.name for p in (paths / "out" / "dup" / "proxies").iterdir()) == ["a.mp4", "copy of a.mp4"]
+
+
+# ---------- analysis cache across jobs ----------
+
+class Counter:
+    def __init__(self):
+        self.n: dict[str, int] = {}
+
+    def hit(self, k):
+        self.n[k] = self.n.get(k, 0) + 1
+
+
+def counted_services(c: Counter, *, song_fails=False, align_fails=False, motion_for=()):
+    base = fake_services(Calls(), song_fails=song_fails, align_fails=align_fails)
+
+    def analyse_song(wav, debug_dir):
+        c.hit("allin1")
+        return base.analyse_song(wav, debug_dir)
+
+    def isolate_vocals(wav, dst):
+        c.hit("isolate")
+        Path(dst).write_bytes(b"vocals")
+        return Path(dst)
+
+    def align_words(audio, text):
+        c.hit("align")
+        return base.align_words(audio, text)
+
+    def analyse_footage_file(llm, f, debug_dir):
+        c.hit(f"footage:{f.name}")
+        source = "motion" if f.name in motion_for else "gemini"
+        return [Shot(id="", footage=f.name, start=0, end=3, score=0.8, tags=["crowd"])], source
+
+    return replace(base, analyse_song=analyse_song, isolate_vocals=isolate_vocals, align_words=align_words,
+                   analyse_footage_file=analyse_footage_file)
+
+
+def two_jobs(paths, c, files=None, lyrics=("Ține-mă aproape\nTonight we dance",) * 2, ids=("a", "b"), **kw):
+    out = []
+    for jid, text in zip(ids, lyrics):
+        jobs.reset()
+        j = _job_with_footage(paths, jid, files or {"x.mp4": b"x" * 3000, "y.mp4": b"y" * 3000})
+        (paths / "data" / jid / "lyrics.txt").write_text(text, encoding="utf-8")
+        pipeline.run_job_sync(j, counted_services(c, **kw))
+        assert j.status == "done", j.error
+        out.append(j)
+    return out
+
+
+def test_song_analysis_cached_across_jobs(paths):
+    c = Counter()
+    a, b = two_jobs(paths, c)
+    assert c.n["allin1"] == 1
+    assert b.song and b.song.beats == a.song.beats
+    assert any("cache" in line.msg.lower() for line in b.log)
+
+
+def test_song_fallback_is_not_cached_so_allin1_is_retried(paths):
+    c = Counter()
+    two_jobs(paths, c, song_fails=True)
+    assert c.n["allin1"] == 2
+
+
+def test_lyric_timing_cached_per_song_and_lyrics(paths):
+    c = Counter()
+    two_jobs(paths, c)
+    assert c.n["isolate"] == 1 and c.n["align"] == 1
+    c2 = Counter()
+    two_jobs(paths, c2, lyrics=("Ține-mă aproape\nTonight we dance", "Alte versuri"), ids=("c", "d"))
+    assert c2.n.get("isolate", 0) == 0  # vocals of this song are cached from the first pair
+    assert c2.n["align"] == 1  # the first lyrics were cached; new lyrics need a new alignment
+
+
+def test_failed_alignment_is_not_cached(paths):
+    c = Counter()
+    two_jobs(paths, c, align_fails=True)
+    assert c.n["align"] == 2
+
+
+def test_footage_analysis_cached_per_file_only_when_gemini_answered(paths):
+    c = Counter()
+    a, b = two_jobs(paths, c, motion_for=("y.mp4",))
+    assert c.n["footage:x.mp4"] == 1  # Gemini answer reused
+    assert c.n["footage:y.mp4"] == 2  # motion-scan fallback: ask Gemini again next time
+    assert [s.id for s in b.shots] == [s.id for s in a.shots] == ["x-1", "y-1"]

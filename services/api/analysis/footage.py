@@ -82,12 +82,20 @@ def _gemini_shots(llm: Llm, file: Path, duration: float, debug_dir: Path) -> lis
     return shots
 
 
-def _one_file(llm: Llm, file: Path, debug_dir: Path) -> list[Shot]:
+def analyse_file(llm: Llm, file: Path, debug_dir: Path) -> tuple[list[Shot], str]:
+    """One file's shots (not split yet) and where they came from: "gemini", or "motion" when Gemini
+    failed or found nothing (callers don't cache those, so Gemini is asked again next time)."""
     try:
         shots = _gemini_shots(llm, file, _media().probe_duration(file), debug_dir)
     except LlmError:
         shots = []
-    return sorted(shots or motion_shots(file), key=lambda s: s.start)
+    if shots:
+        return sorted(shots, key=lambda s: s.start), "gemini"
+    return sorted(motion_shots(file), key=lambda s: s.start), "motion"
+
+
+def _one_file(llm: Llm, file: Path, debug_dir: Path) -> list[Shot]:
+    return analyse_file(llm, file, debug_dir)[0]
 
 
 def analyse_footage(llm: Llm, files: list[Path], debug_dir: Path, workers: int = 1) -> list[Shot]:
