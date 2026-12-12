@@ -233,6 +233,15 @@ class VideoEdit(BaseModel):
     shot_tags: list[str] = []
 
 
+class Measures(BaseModel):
+    """Measured by code (measure.py), the same way for benchmark TikToks and for our own clips."""
+    duration: float
+    cuts: int
+    cuts_per_s: float
+    on_beat: float | None = None    # share of cuts within 0.1 s of a beat
+    hook_s: float | None = None     # when the loudness first reaches 70% of its peak
+
+
 class TrendRule(BaseModel):
     text: str
     winners: str
