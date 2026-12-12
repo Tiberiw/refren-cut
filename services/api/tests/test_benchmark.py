@@ -280,29 +280,33 @@ def test_a_scan_measures_every_downloaded_video(out):
     assert got.brief.n_measured == 12
 
 
-# ---------- trend match ----------
+# ---------- trend versions ----------
 
-PROFILE = {"cuts_per_s": 2.0, "on_beat": 0.9, "hook_s": 0.5, "duration": 20.0}
-
-
-def test_trend_match_is_100_for_a_clip_cut_like_the_winners():
-    ours = Measures(duration=20.0, cuts=40, cuts_per_s=2.0, on_beat=0.9, hook_s=0.5)
-    pct, lines = benchmark.trend_match(ours, PROFILE)
-    assert pct == 100
-    assert "Cuts per second: ours 2.0, winners 2.0" in lines
+PROFILE = {"cuts_per_s": 0.464, "on_beat": 0.3, "hook_s": 1.6, "duration": 24.9}
 
 
-def test_trend_match_drops_with_each_difference():
-    slow = Measures(duration=20.0, cuts=10, cuts_per_s=1.0, on_beat=0.9, hook_s=0.5)
-    off_beat = Measures(duration=20.0, cuts=10, cuts_per_s=1.0, on_beat=0.4, hook_s=3.0)
-    a, _ = benchmark.trend_match(slow, PROFILE)
-    b, _ = benchmark.trend_match(off_beat, PROFILE)
-    assert 100 > a > b >= 0
+def _brief(profile=PROFILE):
+    return TrendBrief(query="q", country="RO", scanned_at="t", n_videos=50, n_watched=47, profile=profile)
 
 
-def test_trend_match_without_a_profile_is_none():
-    ours = Measures(duration=20.0, cuts=40, cuts_per_s=2.0)
-    assert benchmark.trend_match(ours, {}) is None
+def test_trend_edit_takes_the_winners_pace_and_length():
+    t = benchmark.trend_edit(_brief())
+    assert t.cut_every_s == pytest.approx(2.16, abs=0.01) and t.length == 25
+
+
+def test_trend_edit_stays_inside_the_limits():
+    t = benchmark.trend_edit(_brief({"cuts_per_s": 0.05, "duration": 120.0}))
+    assert t.cut_every_s == 4.0 and t.length == 50
+    assert benchmark.trend_edit(_brief({})) is None and benchmark.trend_edit(None) is None
+
+
+def test_trend_fit_counts_what_matches_the_winners():
+    ours = Measures(duration=25.0, cuts=12, cuts_per_s=0.48, on_beat=1.0, hook_s=0.4)
+    n, total, notes = benchmark.trend_fit(ours, PROFILE, part="chorus")
+    assert (n, total) == (4, 4)
+    assert "Cut pace: ours 0.5/s, winners 0.5/s" in notes[0]
+    slow_long = Measures(duration=40.0, cuts=4, cuts_per_s=0.1, hook_s=6.0)
+    assert benchmark.trend_fit(slow_long, PROFILE, part="verse")[:2] == (0, 4)
 
 
 def test_no_format_rule_for_other():

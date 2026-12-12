@@ -198,15 +198,19 @@ describe("TrendsPanel", () => {
 });
 
 
-describe("ClipCard trend match", () => {
-  it("shows the trend match when the clip has one", () => {
-    render(<ClipCard jobId="j" clip={clip("c1", { score: 8.1, trend_match: 82 })} rank={1} onEdit={noop}
-                     onVariant={noop} />);
-    expect(screen.getByText("Trend match 82%")).toBeTruthy();
+describe("ClipCard TikTok trend", () => {
+  it("a trend version shows its pill and what it shares with the winners, no score change", () => {
+    render(<ClipCard jobId="j" rank={1} onEdit={noop} onVariant={noop}
+                     clip={clip("c4", { score: 7.9, ai_pick: true, length: 25, trend: true, trend_fit: "3/4",
+                                        trend_notes: ["Cut pace: ours 0.5/s, winners 0.5/s"] })} />);
+    expect(screen.getByText("TikTok trend · 25s")).toBeTruthy();
+    expect(screen.getByText("matches 3/4 winning patterns").getAttribute("title")).toContain("Cut pace");
+    expect(screen.queryByText(/AI's pick/)).toBeNull();
+    expect(screen.getByText("#1 · 7.9")).toBeTruthy();
   });
 
-  it("shows nothing without one", () => {
+  it("our-style clips show no trend tag", () => {
     render(<ClipCard jobId="j" clip={clip("c1")} rank={1} onEdit={noop} onVariant={noop} />);
-    expect(screen.queryByText(/Trend match/)).toBeNull();
+    expect(screen.queryByText(/TikTok trend|winning patterns/)).toBeNull();
   });
 });

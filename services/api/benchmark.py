@@ -18,7 +18,8 @@ from pydantic import BaseModel
 
 import config
 from llm import Llm, LlmError, load_prompt
-from models import BenchmarkView, Measures, TikTokVideo, TopVideo, TrendBrief, TrendRule, VideoEdit
+from models import (BenchmarkView, Measures, TikTokVideo, TopVideo, TrendBrief, TrendEdit, TrendRule,
+                    VideoEdit)
 
 BATCH = 10
 MAX_WATCH_S = 120      # longer videos aren't short-form edits; Gemini skips them
@@ -166,26 +167,36 @@ def distil(query: str, country: str, videos: list[TikTokVideo], edits: dict[str,
                       profile=profile if measures else {})
 
 
-def trend_match(ours: Measures, profile: dict[str, float]) -> tuple[int, list[str]] | None:
-    """How closely a clip's measured numbers follow the winners' (0–100), with one line per number.
-    None when there is nothing to compare."""
-    def closeness(key: str, a: float, b: float) -> float:
-        if key == "on_beat":
-            return 1 - min(1.0, 2 * abs(a - b))
-        floor = {"cuts_per_s": 0.2, "hook_s": 1.0}.get(key, 1.0)
-        return 1 - min(1.0, abs(a - b) / max(b, floor))
+TREND_CUT_S = (0.6, 4.0)   # a trend version cuts every this many seconds at most / least
 
-    parts, lines = [], []
-    for key in PROFILE_KEYS:
-        a, b = getattr(ours, key, None), profile.get(key)
-        if a is None or b is None:
-            continue
-        parts.append(closeness(key, a, b))
-        label, prop = _LABELS[key]
-        lines.append(f"{label}: ours {_fmt(a, prop)}, winners {_fmt(b, prop)}")
-    if not parts:
+
+def trend_edit(b: TrendBrief | None) -> TrendEdit | None:
+    """How the trend versions are cut: the winners' pace (still on beats) and length, inside our limits."""
+    if not b or not b.profile.get("cuts_per_s") or not b.profile.get("duration"):
         return None
-    return round(100 * sum(parts) / len(parts)), lines
+    lo, hi = config.LIMITS["ai_length"]
+    every = min(max(1 / b.profile["cuts_per_s"], TREND_CUT_S[0]), TREND_CUT_S[1])
+    return TrendEdit(cut_every_s=round(every, 2), length=round(min(max(b.profile["duration"], lo), hi)))
+
+
+def trend_fit(ours: Measures, profile: dict[str, float], part: str) -> tuple[int, int, list[str]]:
+    """What a rendered trend version shares with the winners: (matches, checks, one note per check).
+    A tag for the card, never part of the score."""
+    checks: list[tuple[bool, str]] = []
+    if "cuts_per_s" in profile:
+        w = profile["cuts_per_s"]
+        checks.append((abs(ours.cuts_per_s - w) <= 0.35 * w,
+                       f"Cut pace: ours {ours.cuts_per_s:.1f}/s, winners {w:.1f}/s"))
+    if "duration" in profile:
+        w = profile["duration"]
+        checks.append((abs(ours.duration - w) <= 0.25 * w, f"Length: ours {ours.duration:.0f} s, winners {w:.0f} s"))
+    if "hook_s" in profile and ours.hook_s is not None:
+        w = profile["hook_s"]
+        checks.append((ours.hook_s <= w + 1.0, f"Hook: ours at {ours.hook_s:.1f} s, winners at {w:.1f} s"))
+    checks.append((part in ("chorus", "hook", "prechorus_chorus"),
+                   f"Opens on the {part.replace('_', ' + ')}" + ("" if part in ("chorus", "hook", "prechorus_chorus")
+                                                                   else " (winners open on the chorus or hook)")))
+    return sum(ok for ok, _ in checks), len(checks), [note for _, note in checks]
 
 
 def brief_text(b: TrendBrief | None) -> str:

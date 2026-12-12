@@ -723,24 +723,37 @@ def test_a_failed_scan_is_logged_and_the_job_goes_on(job, paths):
     assert job.status == "done"
 
 
-def test_clips_get_a_trend_match_that_counts_in_the_score(job, paths):
+def _trend_run(job, paths):
     from models import Measures
 
-    _with_brief(job, paths, brief=BRIEF.model_copy(update={"profile": {"cuts_per_s": 2.0, "on_beat": 0.9,
-                                                                         "hook_s": 0.5, "duration": 30.0}}))
+    _with_brief(job, paths, brief=BRIEF.model_copy(update={"profile": {"cuts_per_s": 0.5, "on_beat": 0.3,
+                                                                         "hook_s": 1.5, "duration": 25.0}}))
     calls = Calls()
-    s = fake_services(calls)
-    s.measure = lambda mp4: Measures(duration=30.0, cuts=60, cuts_per_s=2.0, on_beat=0.9, hook_s=0.5)
+    s = fake_services(calls, llm_answers=[PLANS] + [verdict(x) for x in (6.0, 9.0, 7.0, 8.0, 7.5)])
+    s.measure = lambda mp4: Measures(duration=25.0, cuts=12, cuts_per_s=0.48, on_beat=1.0, hook_s=0.5)
     pipeline.run_job_sync(job, s)
-    c1 = job.clips["c1"]
-    assert c1.trend_match == 100
-    assert c1.score == round(0.7 * 6.0 + 0.3 * 10, 1)          # judge said 6.0; 100% trend match
-    assert '"trend_match"' in s.llm.prompts[1]                  # the judge sees the comparison
+    return calls, s
 
 
-def test_no_benchmark_means_no_trend_match_and_the_judges_score(job):
-    calls = Calls()
-    s = fake_services(calls)
-    s.measure = lambda mp4: (_ for _ in ()).throw(AssertionError("must not measure without a benchmark"))
-    pipeline.run_job_sync(job, s)
-    assert job.clips["c1"].trend_match is None and job.clips["c1"].score == 6.0
+def test_a_benchmark_adds_a_second_trend_version_5_clips(job, paths):
+    calls, _ = _trend_run(job, paths)
+    assert sorted(job.clips) == ["c1", "c2", "c3", "c4", "c5"]
+    assert [bool(b["plan"].trend) for b in calls.built] == [False, False, False, True, True]
+    assert all(b["plan"].trend.cut_every_s == 2.0 and b["plan"].length == 25 for b in calls.built[3:])
+    assert [job.clips[c].trend for c in ("c1", "c2", "c3", "c4", "c5")] == [False, False, False, True, True]
+    assert calls.built[4]["plan"].start != calls.built[3]["plan"].start   # a different moment
+
+
+def test_the_score_is_the_judges_and_trend_clips_get_a_fit_tag(job, paths):
+    _, s = _trend_run(job, paths)
+    assert [job.clips[c].score for c in ("c1", "c2", "c3", "c4", "c5")] == [6.0, 9.0, 7.0, 8.0, 7.5]
+    assert job.clips["c4"].trend_fit == "3/4"      # the fake plan opens clip 4 on the bridge
+    assert any("bridge" in n for n in job.clips["c4"].trend_notes)
+    assert job.clips["c1"].trend_fit is None
+    assert all('"trend' not in p for p in s.llm.prompts[1:])       # the judge isn't shown a trend score
+
+
+def test_without_a_benchmark_still_4_clips_and_no_trend(job):
+    calls = run(job)
+    assert sorted(job.clips) == ["c1", "c2", "c3", "c4"]
+    assert not any(b["plan"].trend for b in calls.built)

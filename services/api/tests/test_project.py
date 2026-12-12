@@ -605,3 +605,28 @@ def test_collage_order_changes_every_pass(song):
     passes = [files[i:i + 4] for i in range(0, len(files) - len(files) % 4, 4)]
     assert len(passes) >= 2 and passes[0] != passes[1]
     assert all(a != b for a, b in zip(files, files[1:]))
+
+
+# ---------- TikTok trend versions ----------
+
+def test_trend_pace_cuts_on_beats_at_the_winners_pace(song):
+    from project import cut_plan
+    start = 48.32
+    cuts = [t for t, _ in cut_plan(song, start, start + 24, "normal", song.sections,
+                                   onsets=[w.start for w in _words()], target_s=2.0)]
+    gaps = [b - a for a, b in zip([0.0] + cuts, cuts + [24.0])]
+    beats = [b - start for b in song.beats]
+    assert all(_on(c, beats) for c in cuts)                  # on beats, not 8th notes
+    assert 1.6 <= sum(gaps) / len(gaps) <= 2.4
+    assert min(gaps) >= LIMITS["min_cut"] - 1e-6
+
+
+def test_a_trend_plan_cuts_slower_than_our_style(song, shots):
+    from models import TrendEdit
+    ours = build(song, shots, length=24)
+    plan = ClipPlan(why="w", part="chorus", start=48.32, length=24, style="normal", reason="r", tiktok_caption="c",
+                    trend=TrendEdit(cut_every_s=2.0, length=24))
+    trend = build_project(job_id="j1", clip_id="c4", plan=plan, song=song, words=_words(), shots=shots,
+                          footage_durations=DURS, vocal_peaks=[], caption_style=None, pack="punch", look="punchy",
+                          seed=4, ai_pick=True, hats=[])
+    assert len(trend.shots) < len(ours.shots) / 2

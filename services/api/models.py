@@ -283,6 +283,12 @@ class BenchmarkView(BaseModel):
 
 # ---------- planner ----------
 
+class TrendEdit(BaseModel):
+    """A TikTok trend version: cut at the benchmark winners' pace (still on beats) and at their length."""
+    cut_every_s: float
+    length: float
+
+
 class ClipPlan(BaseModel):
     why: str
     part: Part
@@ -292,6 +298,7 @@ class ClipPlan(BaseModel):
     prefer_tags: list[str] = []
     reason: str
     tiktok_caption: str
+    trend: TrendEdit | None = None   # set by code on the trend versions (clips 4-5)
 
 
 class PlanSet(BaseModel):
@@ -345,7 +352,9 @@ class ClipView(BaseModel):
     reason: str = ""
     tiktok_caption: str = ""
     variant_of: str | None = None
-    trend_match: int | None = None      # 0–100, vs the TikTok benchmark's winners (code-measured)
+    trend: bool = False                  # a TikTok trend version (clips 4-5 when the job has a benchmark)
+    trend_fit: str | None = None         # "3/4": what the rendered trend version shares with the winners
+    trend_notes: list[str] = []
 
 
 class JobView(BaseModel):

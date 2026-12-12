@@ -54,8 +54,9 @@ This section is the source for the effects prompt (`services/api/prompts/effects
 
 ## Trends (TikTok benchmark)
 - When a job has a TikTok benchmark (`services/api/benchmark.py`), the planner and the judge get a trend brief: what the top 20% of current TikToks in the genre and country do differently from the bottom 20%, ranked by (shares + saves) / views, with both numbers.
-- The brief steers choices the rules leave open: which part to open on, how fast the hook lands, clip 4's length, which shots come first, hashtags. It never overrides cuts on beats, `shared/limits.json` or the user's clip length.
-- No benchmark, or it failed: these rules alone, exactly as before.
+- **Clips 1–3 keep our rules.** The AI's pick becomes **two TikTok trend versions (clips 4–5)**: cut at the winners' pace (one cut every 1 / winners' cuts-per-second, 0.6–4 s) **still on beats**, at the winners' length (20–50 s), opening on a chorus or hook. Everything else (footage, packs, captions) follows the rules above.
+- Scores are quality only. Following the trend never raises or lowers a score; a trend version gets a "matches N/4 winning patterns" tag instead.
+- No benchmark, or it failed: 4 clips, these rules alone, exactly as before.
 
 ## Captions
 - Word-by-word karaoke highlight, **4–6 words per line**, timed to the vocals. Mixed sizes: the longest word of each line big in the caption font, the others small in a lighter font (Poppins Medium).

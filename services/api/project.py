@@ -81,16 +81,17 @@ def eighth_grid(beats: list[float]) -> list[float]:
 
 def cut_plan(song: SongAnalysis, start: float, end: float, style: Style, sections: list[Section],
              onsets: list[float] | None = None, hats: list[tuple[float, float]] | None = None,
-             ) -> list[tuple[float, CutKind]]:
+             target_s: float | None = None) -> list[tuple[float, CutKind]]:
     """Interior cuts in clip time on the 8th-note grid, following sung syllables (`onsets`, song time) and
-    hi-hats (`hats`: (time, strength)), plus downbeats. Fast pace, never shorter than min_cut."""
+    hi-hats (`hats`: (time, strength)), plus downbeats. Fast pace, never shorter than min_cut.
+    `target_s` (TikTok trend versions): shots of about this length, cuts on beats only (no 8th notes)."""
     beats = song.beats
     if not beats:
         return []
     min_cut = LIMITS["min_cut"]
     beat = sorted(b - a for a, b in zip(beats, beats[1:]))[len(beats) // 2] if len(beats) > 1 else 0.5
     bar = 4 * beat
-    grid = [g for g in eighth_grid(beats) if start + min_cut - EPS <= g <= end - min_cut + EPS]
+    grid = [g for g in (beats if target_s else eighth_grid(beats)) if start + min_cut - EPS <= g <= end - min_cut + EPS]
     downs = song.downbeats
     syll = sorted(onsets or [])
     hat = sorted(hats or [])
@@ -121,8 +122,8 @@ def cut_plan(song: SongAnalysis, start: float, end: float, style: Style, section
     last = start
     while True:
         chorus = _in_chorus(last, sections)
-        target = max(min_cut, PACE_BEATS[0 if chorus else 1] * _PACE[style] * beat)
-        hi = min(last + 2 * target, last + LIMITS["max_shot_bars"] * bar)
+        target = max(min_cut, target_s or PACE_BEATS[0 if chorus else 1] * _PACE[style] * beat)
+        hi = min(last + 2 * target, last + max(LIMITS["max_shot_bars"] * bar, 2 * target if target_s else 0))
         window = [c for c in scored if last + min_cut - EPS <= c[0] <= hi + EPS]
         if not window:
             break
@@ -602,7 +603,8 @@ def _beat_cut_edit(job_id: str, plan: ClipPlan, song: SongAnalysis, s: float, e:
     """The normal edit: cuts on syllables/hats/downbeats, camera-roll shot choice, transitions and shakes."""
     if hats is None:
         hats = song_hats(job_id)
-    plan_cuts = cut_plan(song, s, e, plan.style, song.sections, onsets=[w.start for w in words], hats=hats)
+    plan_cuts = cut_plan(song, s, e, plan.style, song.sections, onsets=[w.start for w in words], hats=hats,
+                         target_s=plan.trend.cut_every_s if plan.trend else None)
     cuts = [t for t, _ in plan_cuts]
     kinds = ["start"] + [k for _, k in plan_cuts]
     bounds = [0.0] + cuts + [length]

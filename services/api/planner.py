@@ -5,7 +5,7 @@ from pathlib import Path
 
 import config
 from llm import Llm, LlmError, load_prompt
-from models import ClipPlan, Moment, Part, PlanSet, Shot
+from models import ClipPlan, Moment, Part, PlanSet, Shot, TrendEdit
 
 N_CLIPS = 4
 AI_PICK_INDEX = 3
@@ -30,8 +30,9 @@ def _rules() -> str:
 
 def plan_clips(llm: Llm, *, moments: list[Moment], shots: list[Shot], user_length: int,
                debug_dir: Path, trends: str = "No TikTok benchmark for this job.",
-               hashtags: list[str] | None = None) -> PlanSet:
-    """Always returns 4 valid plans; never raises because of the LLM."""
+               hashtags: list[str] | None = None, trend: TrendEdit | None = None) -> PlanSet:
+    """Always returns 4 valid plans (5 with a TikTok trend: clips 4-5 become the trend versions);
+    never raises because of the LLM."""
     prompt = load_prompt("planner", moments=_fmt_moments(moments), shots=_fmt_shots(shots),
                          user_length=user_length, ai_min=config.LIMITS["ai_length"][0],
                          ai_max=config.LIMITS["ai_length"][1], max_same_part=config.LIMITS["max_same_part"],
@@ -39,8 +40,30 @@ def plan_clips(llm: Llm, *, moments: list[Moment], shots: list[Shot], user_lengt
     try:
         raw = llm.generate_json(tag="planner", prompt=prompt, schema=PlanSet, debug_dir=debug_dir)
     except LlmError:
-        return default_plans(moments, user_length, hashtags=hashtags)
-    return validate_plans(raw, moments, user_length, hashtags=hashtags)
+        plans = default_plans(moments, user_length, hashtags=hashtags)
+    else:
+        plans = validate_plans(raw, moments, user_length, hashtags=hashtags)
+    return add_trend_versions(plans, moments, trend, hashtags) if trend else plans
+
+
+TREND_PARTS = ("chorus", "hook", "prechorus_chorus")   # the winners open on the chorus or the hook
+
+
+def add_trend_versions(plans: PlanSet, moments: list[Moment], trend: TrendEdit,
+                       hashtags: list[str] | None = None) -> PlanSet:
+    """Clips 1-3 keep our rules. The AI's pick (clip 4) and a new clip 5 become TikTok trend versions: the
+    winners' cut pace and length. Clip 5 takes the strongest other chorus/hook moment."""
+    note = f" Cut like this week's TikTok winners: a cut every {trend.cut_every_s:.1f} s, {trend.length:.0f} s long."
+    c4 = plans.clips[AI_PICK_INDEX]
+    first = c4.model_copy(update={"trend": trend, "length": trend.length, "reason": c4.reason.rstrip() + note})
+    used = {c.start for c in plans.clips}
+    pool = sorted(moments, key=lambda m: -m.energy)
+    pick = (next((m for m in pool if m.part in TREND_PARTS and m.start not in used), None)
+            or next((m for m in pool if m.start != c4.start), None) or pool[0])
+    second = ClipPlan(why="TikTok trend version on another strong moment.", part=pick.part, start=pick.start,
+                      length=trend.length, style="normal", prefer_tags=["artist_face", "closeup"],
+                      reason=_REASONS[pick.part] + note, tiktok_caption=_caption(pick.lyric, hashtags), trend=trend)
+    return PlanSet(clips=plans.clips[:AI_PICK_INDEX] + [first, second])
 
 
 def _nearest(moments: list[Moment], t: float) -> Moment:

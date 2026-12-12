@@ -12,7 +12,7 @@ Score 9–10 only for a clip a label would post as is. Below 5 means it needs a 
 
 $trends
 
-If there is a benchmark above, also score how closely this clip follows what the winners do (hook timing, part of the song, cut pace, captions, faces early), and name the patterns it matches or misses in the reason. Without one, ignore this section. If the facts below include `trend_match`, code measured this clip's cut pace, cuts on the beat and hook time against the winners' numbers: trust those numbers over your own impression of the pace, and mention the biggest gap or match in the reason.
+This is context only. Score the clip's quality on the rules above; never raise or lower the score because it follows or doesn't follow these TikTok patterns (some clips are cut in our own style on purpose).
 
 ## Facts measured by code
 

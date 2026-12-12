@@ -53,7 +53,12 @@ export function ClipCard({ jobId, clip, rank, originalRank, onEdit, onVariant, c
     >
       <div className="flex h-6 items-center justify-between">
         <Badge clip={clip} rank={rank} originalRank={originalRank} />
-        {clip.ai_pick && (
+        {clip.trend ? (
+          <span className="rounded-full border-[1.5px] border-purple bg-surface px-2 py-0.5 text-[11px] font-semibold text-primary"
+                title="Cut like this week's top TikToks in the genre: their pace and length, still on the beat">
+            TikTok trend · {length}
+          </span>
+        ) : clip.ai_pick && (
           <span className="rounded-full bg-yellow px-2 py-0.5 text-[11px] font-bold text-void">AI&apos;s pick · {length}</span>
         )}
       </div>
@@ -77,11 +82,10 @@ export function ClipCard({ jobId, clip, rank, originalRank, onEdit, onVariant, c
       </div>
       <div className="text-xs text-muted">
         {PART_LABEL[clip.part]}
-        {!clip.ai_pick && ` · ${length}`}
-        {clip.trend_match != null && (
-          <span className="ml-2 rounded-full border border-subtle bg-control px-2 py-0.5 text-[11px] text-primary"
-                title="How closely the cut pace, cuts on the beat and hook time follow this week's TikTok winners (measured by code)">
-            Trend match {clip.trend_match}%
+        {!clip.ai_pick && !clip.trend && ` · ${length}`}
+        {clip.trend && clip.trend_fit && (
+          <span className="ml-2 text-[11px] text-muted" title={(clip.trend_notes ?? []).join("\n")}>
+            matches {clip.trend_fit} winning patterns
           </span>
         )}
       </div>

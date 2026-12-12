@@ -466,13 +466,15 @@ def _run(job: jobs.Job, s: Services) -> None:
     job.status = "planning"
     jobs.set_step(job, "plan", "active")
     plans = plan_clips(s.llm, moments=moments, shots=shots, user_length=job.clip_length, debug_dir=debug,
-                       trends=trends, hashtags=brief.hashtags if brief else None)
+                       trends=trends, hashtags=brief.hashtags if brief else None,
+                       trend=benchmark.trend_edit(brief))
     _save(analysis / "plans.json", plans)
     job.looks = s.looks()
     for i, p in enumerate(plans.clips):
         cid = f"c{i + 1}"
         jobs.add_clip(job, ClipView(clip_id=cid, status="planned", part=p.part, length=p.length,
-                                    ai_pick=i == AI_PICK_INDEX, reason=p.reason, tiktok_caption=p.tiktok_caption))
+                                    ai_pick=i >= AI_PICK_INDEX, reason=p.reason, tiktok_caption=p.tiktok_caption,
+                                    trend=p.trend is not None))
         jobs.log(job, f"Plan {i + 1}: {p.style}, {p.part.replace('_', ' + ')} at {_mmss(p.start)}, {p.length:.0f}s")
     jobs.set_step(job, "plan", "done")
 
@@ -498,23 +500,18 @@ def _run(job: jobs.Job, s: Services) -> None:
                 watch = s.make_judge_copy(cdir / "clip.mp4", cdir / "judge.mp4")
             except Exception:  # noqa: BLE001 — the judge watches the full clip instead
                 watch = cdir / "clip.mp4"
-        facts, match = _facts(project), None
-        if brief and brief.profile and s.measure is not None:
-            try:
-                ours = s.measure(cdir / "clip.mp4")
-                tm = benchmark.trend_match(ours, brief.profile) if ours else None
-            except Exception:  # noqa: BLE001 — no trend match, the judge's score stands
-                tm = None
-            if tm:
-                match, lines = tm
-                facts["trend_match"] = {"percent": match, "ours_vs_winners": lines}
-        score, reason = judge_clip(s.llm, watch, facts, debug, clip_id=cid, fallback_reason=fallback,
+        score, reason = judge_clip(s.llm, watch, _facts(project), debug, clip_id=cid, fallback_reason=fallback,
                                    trends=trends)
-        if score is not None and match is not None:
-            score = round(0.7 * score + 0.3 * match / 10, 1)   # 30% of the score: cut like this week's winners
-        clip.score, clip.reason, clip.trend_match = score, reason, match
-        if match is not None:
-            jobs.log(job, f"Clip {i + 1} trend match: {match}% vs the TikTok winners")
+        clip.score, clip.reason = score, reason
+        if project.part and clip.trend and brief and brief.profile and s.measure is not None:
+            try:  # a tag on the card, never part of the score
+                ours = s.measure(cdir / "clip.mp4")
+                if ours:
+                    n, total, notes = benchmark.trend_fit(ours, brief.profile, project.part)
+                    clip.trend_fit, clip.trend_notes = f"{n}/{total}", notes
+                    jobs.log(job, f"Clip {i + 1} (TikTok trend version) shares {n} of {total} winning patterns")
+            except Exception:  # noqa: BLE001 — no tag, nothing else changes
+                pass
         jobs.log(job, f"Scored clip {i + 1}: {score:.1f}/10" if score is not None else
                  f"Could not score clip {i + 1}")
 
@@ -527,7 +524,7 @@ def _run(job: jobs.Job, s: Services) -> None:
             project = s.build_project(job_id=job.id, clip_id=cid, plan=p, song=song, words=words, shots=shots,
                                       footage_durations=durations, vocal_peaks=vocal_peaks,
                                       caption_style=job.caption_style, pack=pack, look=look, seed=i + 1,
-                                      ai_pick=i == AI_PICK_INDEX,
+                                      ai_pick=i >= AI_PICK_INDEX,
                                       **({"visual_styles": job.visual_styles, "symbol_placement": job.symbol_placement}
                                          if not originals else {}))
             if symbol_meta and project.visual is not None:
