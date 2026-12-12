@@ -72,8 +72,13 @@ def analyse_song(wav: Path, debug_dir: Path) -> SongAnalysis:
     cache = debug_dir.parent / "analysis" / "song.json"
     if cache.exists():
         return SongAnalysis.model_validate_json(cache.read_text(encoding="utf-8"))
-    raw = _call_allin1(wav)
     debug_dir.mkdir(parents=True, exist_ok=True)
+    try:  # upload an MP3 (~7x smaller than the WAV); timings are the same
+        from analysis.media import compress_audio
+        upload = compress_audio(wav, debug_dir / "allin1_upload.mp3")
+    except Exception:  # noqa: BLE001 — no ffmpeg etc.: send the WAV
+        upload = wav
+    raw = _call_allin1(upload)
     (debug_dir / "allin1_raw.json").write_text(json.dumps(raw), encoding="utf-8")
     song = parse_allin1(raw, _duration(wav))
     song = song.model_copy(update={"peaks": waveform_peaks(wav)})

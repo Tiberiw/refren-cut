@@ -85,3 +85,19 @@ def test_analyse_song_uses_replicate_output_and_caches(monkeypatch, click_wav, t
 def test_waveform_peaks(click_wav):
     p = waveform_peaks(click_wav, n=100)
     assert len(p) == 100 and max(p) == pytest.approx(1.0) and min(p) >= 0
+
+
+def test_allin1_gets_an_mp3_not_the_wav(monkeypatch, click_wav, tmp_path, allin1_raw):
+    sent = []
+
+    class FakeFile:
+        def __init__(self, name, data): self.url, self._data = name, data
+        def read(self): return self._data
+
+    def fake_run(model, input):
+        sent.append(input["music_input"].name)
+        return [FakeFile("https://x/song.json", json.dumps(allin1_raw).encode())]
+
+    monkeypatch.setattr(song_mod.replicate, "run", fake_run)
+    analyse_song(click_wav, tmp_path / "debug")
+    assert sent and sent[0].endswith(".mp3")

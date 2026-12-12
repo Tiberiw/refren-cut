@@ -344,8 +344,9 @@ def counted_services(c: Counter, *, song_fails=False, align_fails=False, motion_
         c.hit("align")
         return base.align_words(audio, text)
 
-    def analyse_footage_file(llm, f, debug_dir):
+    def analyse_footage_file(llm, f, debug_dir, upload=None):
         c.hit(f"footage:{f.name}")
+        c.uploads = getattr(c, "uploads", []) + [(f.name, upload)]
         source = "motion" if f.name in motion_for else "gemini"
         return [Shot(id="", footage=f.name, start=0, end=3, score=0.8, tags=["crowd"])], source
 
@@ -401,3 +402,30 @@ def test_footage_analysis_cached_per_file_only_when_gemini_answered(paths):
     assert c.n["footage:x.mp4"] == 1  # Gemini answer reused
     assert c.n["footage:y.mp4"] == 2  # motion-scan fallback: ask Gemini again next time
     assert [s.id for s in b.shots] == [s.id for s in a.shots] == ["x-1", "y-1"]
+
+
+def test_gemini_gets_a_small_copy_and_the_proxy_if_the_copy_fails(paths):
+    c = Counter()
+    made = []
+
+    def small(src, dst):
+        if src.name == "y.mp4":
+            raise RuntimeError("ffmpeg broke")
+        made.append(src.name)
+        Path(dst).parent.mkdir(parents=True, exist_ok=True)
+        Path(dst).write_bytes(b"small")
+        return Path(dst)
+
+    jobs.reset()
+    j = _job_with_footage(paths, "s1", {"x.mp4": b"x" * 3000, "y.mp4": b"y" * 3000})
+    pipeline.run_job_sync(j, replace(counted_services(c), make_analysis_copy=small))
+    assert j.status == "done", j.error
+    up = dict(c.uploads)
+    assert up["x.mp4"].name == "x.mp4" and up["x.mp4"].parent.name == "analysis_copies"
+    assert up["y.mp4"] is None  # Gemini watches the proxy itself
+    # a second job finds both answers cached: no copies made, nothing uploaded
+    made.clear()
+    jobs.reset()
+    j2 = _job_with_footage(paths, "s2", {"x.mp4": b"x" * 3000, "y.mp4": b"y" * 3000})
+    pipeline.run_job_sync(j2, replace(counted_services(c), make_analysis_copy=small))
+    assert made == []

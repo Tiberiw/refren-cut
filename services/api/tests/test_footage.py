@@ -89,3 +89,14 @@ def test_ids_unique_across_files(fake_media, footage, tmp_path):
     shots = analyse_footage(llm, footage, tmp_path)
     assert len({s.id for s in shots}) == len(shots)
     assert all(s.id.startswith(("a-", "b-")) for s in shots)
+
+
+def test_analyse_file_uploads_the_small_copy_but_names_and_times_follow_the_proxy(fake_media, footage, tmp_path):
+    from analysis.footage import analyse_file
+    small = tmp_path / "small-a.mp4"
+    small.write_bytes(b"\x00")
+    llm = FakeLlm([gemini((0, 3, 0.9, ["artist_face"]))])
+    shots, source = analyse_file(llm, footage[0], tmp_path, upload=small)
+    assert llm.files == [[small]]
+    assert source == "gemini" and shots[0].footage == "a.mp4"
+    assert "a.mp4" in llm.prompts[0] and "60.0" in llm.prompts[0]

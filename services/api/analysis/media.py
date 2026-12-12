@@ -38,6 +38,24 @@ def make_proxy(src: Path, dst: Path) -> Path:
     return dst
 
 
+def analysis_copy(src: Path, dst: Path) -> Path:
+    """What Gemini watches: 360 px on the short side, 2 fps, silent, small. Same timeline as `src`, so the shot
+    times Gemini gives apply to the proxy. Gemini samples ~1 frame/s anyway; ~10x less to upload than a proxy."""
+    dst.parent.mkdir(parents=True, exist_ok=True)
+    scale = "scale='if(gt(iw,ih),-2,min(360,iw))':'if(gt(iw,ih),min(360,ih),-2)'"
+    _run(_FF + ["-i", str(src), "-vf", f"{scale},fps=2", "-an",
+                "-c:v", "libx264", "-preset", "veryfast", "-crf", "30", "-pix_fmt", "yuv420p",
+                "-movflags", "+faststart", str(dst)])
+    return dst
+
+
+def compress_audio(src: Path, dst_mp3: Path) -> Path:
+    """192 kbps MP3 for uploads (allin1, ElevenLabs): ~7x smaller than the WAV, same timing."""
+    dst_mp3.parent.mkdir(parents=True, exist_ok=True)
+    _run(_FF + ["-i", str(src), "-vn", "-c:a", "libmp3lame", "-b:a", "192k", str(dst_mp3)])
+    return dst_mp3
+
+
 def prepare_song(src: Path, dst_wav: Path) -> Path:
     """Any audio (or video with audio) → 44.1 kHz stereo 16-bit WAV."""
     dst_wav.parent.mkdir(parents=True, exist_ok=True)

@@ -45,6 +45,8 @@ class Services:
     render_clip: Callable[[Project, Path], Path]
     # per-file footage analysis → (unsplit shots, "gemini" | "motion"); enables the cross-job cache
     analyse_footage_file: Callable[..., tuple[list[Shot], str]] | None = None
+    # small 360p / 2 fps copy that Gemini watches instead of the proxy (much less to upload)
+    make_analysis_copy: Callable[[Path, Path], Path] | None = None
 
 
 def song_energy(wav: Path) -> list[float]:
@@ -77,7 +79,7 @@ def real_services() -> Services:
         ensure_chorus=markers.ensure_chorus, find_moments=markers.find_moments,
         assign_pack=packs.assign, looks=lambda: packs.LOOKS,
         build_project=project.build_project, render_clip=render.render_clip,
-        analyse_footage_file=footage.analyse_file,
+        analyse_footage_file=footage.analyse_file, make_analysis_copy=media.analysis_copy,
     )
 
 
@@ -204,7 +206,13 @@ def _footage_cached(s: Services, proxies: list[Path], keys: dict[str, str], debu
         if f.is_file():
             return [Shot.model_validate(d).model_copy(update={"footage": p.name})
                     for d in json.loads(f.read_text(encoding="utf-8"))], True
-        shots, source = s.analyse_footage_file(s.llm, p, debug)
+        upload = None
+        if s.make_analysis_copy is not None:
+            try:
+                upload = s.make_analysis_copy(p, debug.parent / "analysis_copies" / p.name)
+            except Exception:  # noqa: BLE001 — Gemini watches the proxy instead
+                upload = None
+        shots, source = s.analyse_footage_file(s.llm, p, debug, upload=upload)
         if source == "gemini":
             _write_json(f, [sh.model_dump(mode="json") for sh in shots])
         return shots, False
