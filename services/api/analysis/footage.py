@@ -29,6 +29,19 @@ class _FootageAnswer(BaseModel):
     shots: list[_GeminiShot]
 
 
+class _FileShots(BaseModel):
+    index: int
+    file: str = ""
+    shots: list[_GeminiShot]
+
+
+class _BatchAnswer(BaseModel):
+    files: list[_FileShots]
+
+
+BATCH = 10  # small analysis copies per Gemini request
+
+
 def _media():
     from analysis import media   # lane B's module, imported lazily
     return media
@@ -70,8 +83,12 @@ def _gemini_shots(llm: Llm, file: Path, duration: float, debug_dir: Path, upload
     prompt = load_prompt("footage", file=file.name, duration=f"{duration:.1f}")
     answer = llm.generate_json(tag=f"footage-{file.stem}", prompt=prompt, schema=_FootageAnswer,
                                files=[upload or file], debug_dir=debug_dir)
+    return _clean(answer.shots, file, duration)
+
+
+def _clean(gshots: list[_GeminiShot], file: Path, duration: float) -> list[Shot]:
     shots = []
-    for g in answer.shots:
+    for g in gshots:
         start, end = max(0.0, g.start), min(duration, g.end)
         if end - start < MIN_SHOT:
             continue
@@ -109,3 +126,30 @@ def analyse_footage(llm: Llm, files: list[Path], debug_dir: Path, workers: int =
     else:
         per_file = [_one_file(llm, f, debug_dir) for f in files]
     return split_long([s for shots in per_file for s in shots])
+
+
+def analyse_batch(llm: Llm, items: list[tuple[Path, Path | None]], debug_dir: Path) -> list[tuple[list[Shot], str]]:
+    """Several files in ONE Gemini request (each as its small `upload` copy when given). Returns, per file in order,
+    its shots (not split yet) and "gemini" — or that file's motion scan and "motion" when the request failed or
+    the answer left the file out (callers don't cache those)."""
+    durations = [_media().probe_duration(f) for f, _ in items]
+    listing = "\n".join(f"{i + 1}. {f.name} ({d:.1f} s)" for i, ((f, _), d) in enumerate(zip(items, durations)))
+    try:
+        answer = llm.generate_json(tag=f"footage-batch-{items[0][0].stem}",
+                                   prompt=load_prompt("footage_batch", files=listing, count=str(len(items))),
+                                   schema=_BatchAnswer, files=[u or f for f, u in items], debug_dir=debug_dir)
+        by_index = {fs.index: fs for fs in answer.files}
+        by_name = {fs.file: fs for fs in answer.files}
+    except LlmError:
+        by_index, by_name = {}, {}
+    out = []
+    for i, ((f, _), d) in enumerate(zip(items, durations)):
+        fs = by_index.get(i + 1)
+        if fs is None or (fs.file and fs.file != f.name and f.name in by_name):
+            fs = by_name.get(f.name, fs)
+        shots = _clean(fs.shots, f, d) if fs else []
+        if shots:
+            out.append((sorted(shots, key=lambda s: s.start), "gemini"))
+        else:
+            out.append((sorted(motion_shots(f), key=lambda s: s.start), "motion"))
+    return out

@@ -429,3 +429,43 @@ def test_gemini_gets_a_small_copy_and_the_proxy_if_the_copy_fails(paths):
     j2 = _job_with_footage(paths, "s2", {"x.mp4": b"x" * 3000, "y.mp4": b"y" * 3000})
     pipeline.run_job_sync(j2, replace(counted_services(c), make_analysis_copy=small))
     assert made == []
+
+
+def test_gemini_requests_are_batched_10_files_at_a_time(paths):
+    jobs.reset()
+    batches = []
+
+    def batch(llm, items, debug_dir):
+        batches.append([f.name for f, _ in items])
+        return [([Shot(id="", footage=f.name, start=0, end=3, score=0.7, tags=["crowd"])], "gemini") for f, _ in items]
+
+    files = {f"f{i:02d}.mp4": f"clip {i}".encode() * 500 for i in range(23)}
+    j = _job_with_footage(paths, "batch", files)
+    pipeline.run_job_sync(j, replace(fake_services(Calls()), analyse_footage_file=lambda *a, **k: ([], "motion"),
+                                     analyse_footage_batch=batch, make_analysis_copy=None))
+    assert j.status == "done", j.error
+    assert sorted(len(b) for b in batches) == [3, 10, 10]
+    assert len(j.shots) == 23
+    # all cached now: a second job makes no request at all
+    batches.clear()
+    jobs.reset()
+    j2 = _job_with_footage(paths, "batch2", files)
+    pipeline.run_job_sync(j2, replace(fake_services(Calls()), analyse_footage_file=lambda *a, **k: ([], "motion"),
+                                      analyse_footage_batch=batch, make_analysis_copy=None))
+    assert batches == []
+
+
+def test_judge_watches_a_small_copy_of_each_clip(job):
+    calls = Calls()
+    made = []
+
+    def judge_copy(src, dst):
+        made.append(Path(src).parent.name)
+        Path(dst).write_bytes(b"small")
+        return Path(dst)
+
+    s = replace(fake_services(calls), make_judge_copy=judge_copy)
+    pipeline.run_job_sync(job, s)
+    assert job.status == "done", job.error
+    judged = [fs[0] for fs in s.llm.files if fs and fs[0].name.startswith("judge")]
+    assert sorted(made) == ["c1", "c2", "c3", "c4"] and len(judged) == 4

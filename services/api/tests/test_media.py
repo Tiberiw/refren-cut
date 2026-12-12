@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from analysis.media import (analysis_copy, compress_audio, extract_frames, make_proxy, motion_scan, prepare_song,
+from analysis.media import (analysis_copy, compress_audio, judge_copy, extract_frames, make_proxy, motion_scan, prepare_song,
                             probe_duration, thumbnail)
 
 
@@ -111,3 +111,16 @@ def test_compress_audio_is_a_small_mp3(video, tmp_path):
     assert a["codec_name"] == "mp3"
     assert mp3.stat().st_size < wav.stat().st_size / 4
     assert abs(probe_duration(mp3) - probe_duration(wav)) < 0.2
+
+
+def test_judge_copy_keeps_sound_and_is_small(video, tmp_path):
+    big = tmp_path / "clip.mp4"
+    make_proxy(video, big)  # stands in for a rendered clip (no audio in proxies, so add the song back)
+    subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", str(big), "-i", str(video), "-map", "0:v", "-map", "1:a",
+                    "-c:v", "copy", "-c:a", "aac", "-shortest", str(tmp_path / "clip_a.mp4")], check=True)
+    small = judge_copy(tmp_path / "clip_a.mp4", tmp_path / "judge.mp4")
+    kinds = {s["codec_type"] for s in _streams(small)}
+    assert kinds == {"video", "audio"}
+    v = [s for s in _streams(small) if s["codec_type"] == "video"][0]
+    assert min(v["width"], v["height"]) == 480
+    assert small.stat().st_size < (tmp_path / "clip_a.mp4").stat().st_size / 3
