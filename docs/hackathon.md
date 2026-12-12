@@ -8,6 +8,7 @@
 - **Demo:** 4 minutes + 3 minutes questions.
 - **€1,000 buy option (8.4).** The organiser can buy full rights to any project within 12 months.
 - **Content.** No AI likeness of real people without written consent. No scraped copyrighted content. Declare public datasets.
+  - *Update 12 Dec, ~18:00 (reported by the team, not yet in writing from the organisers):* the organisers relaxed the scraped-content rule. Get it in writing before the demo. Footage owners' copyright and site terms (e.g. Pinterest) still apply; for the demo, prefer free-licence stock (Pexels, Pixabay, Mixkit) and record sources in `library/footage/SOURCES.md`.
 - **Declare in the submission** that docs and Claude Code setup were prepared before the event.
 
 ## Lanes (team split)
