@@ -96,6 +96,11 @@ export function getJob(id: string): Promise<JobView> {
   return request(`/jobs/${id}`);
 }
 
+/** The finished demo job (made by scripts/demo-job.sh), or null if there is none. */
+export function getDemo(): Promise<{ job_id: string | null }> {
+  return request("/demo");
+}
+
 export function getLibrary(): Promise<{ songs: string[]; lyrics: string[]; footage: string[] }> {
   return request("/library");
 }

@@ -10,6 +10,7 @@ vi.mock("@/lib/api", () => ({
   createJob: vi.fn(),
   getLibrary: vi.fn(async () => ({ songs: ["si-scuze.wav"], lyrics: ["si-scuze.txt"], footage: ["a.mp4", "b.mp4"] })),
   getLibraryLyrics: vi.fn(async () => "Și scuze că te-am sunat"),
+  getDemo: vi.fn(async () => ({ job_id: null })),
   ApiError: class ApiError extends Error {
     status: number;
     constructor(status: number, message: string) {
@@ -129,6 +130,16 @@ describe("New job", () => {
 describe("Load demo", () => {
   beforeEach(() => {
     vi.mocked(api.createJob).mockReset();
+  });
+
+  it("opens the finished demo job (the AI reels) when there is one", async () => {
+    vi.mocked(api.getDemo).mockResolvedValueOnce({ job_id: "demo42" });
+    vi.mocked(api.getLibrary).mockClear();
+    const onCreated = await setup();
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Load demo" })));
+    expect(onCreated).toHaveBeenCalledWith("demo42");
+    expect(api.getLibrary).not.toHaveBeenCalled();
+    expect(api.createJob).not.toHaveBeenCalled();
   });
 
   it("fills song, matching lyrics and all footage from the library and enables Generate", async () => {

@@ -202,6 +202,15 @@ def download_clip(job_id: str, clip_id: str) -> FileResponse:
     return FileResponse(p, media_type="video/mp4", filename=f"refrencut-{job_id}-{clip_id}.mp4")
 
 
+@app.get("/demo")
+def demo() -> dict:
+    """The finished demo job (scripts/demo-job.sh writes its id to out/demo-job.txt), for the Load demo button."""
+    f = config.OUT / "demo-job.txt"
+    job_id = f.read_text(encoding="utf-8").strip() if f.is_file() else ""
+    job = jobs.get(job_id) if job_id else None
+    return {"job_id": job.id if job and job.status == "done" else None}
+
+
 @app.get("/library")
 def library() -> dict:
     def names(sub: str) -> list[str]:

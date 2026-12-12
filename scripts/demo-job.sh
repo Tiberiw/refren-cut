@@ -10,7 +10,10 @@ for f in library/footage/*.mp4; do args+=(--form-string "library_footage=$(basen
 job=$(curl -sf -m 120 "${args[@]}" localhost:8000/jobs | python3 -c 'import sys,json;print(json.load(sys.stdin)["job_id"])')
 echo "Demo job $job started ($song, $(ls library/footage/*.mp4 | wc -l) footage files). Waiting …"
 while true; do
-  st=$(curl -s -m 5 localhost:8000/jobs/$job | python3 -c 'import sys,json;d=json.load(sys.stdin);print(d.get("status"), " ".join(f"{c[\"clip_id\"]}:{c[\"status\"]}:{c.get(\"score\")}" for c in d.get("clips",[])))' || echo "?")
+  st=$(curl -s -m 5 localhost:8000/jobs/$job | python3 -c '
+import sys, json
+d = json.load(sys.stdin)
+print(d.get("status"), " ".join("%s:%s:%s" % (c["clip_id"], c["status"], c.get("score")) for c in d.get("clips", [])))' || echo "?")
   echo "  $(date +%H:%M:%S) $st"
   case "$st" in done*|failed*) break;; esac
   sleep 15

@@ -6,7 +6,7 @@ import { CtaButton } from "@/components/ds/CtaButton";
 import { DropZone } from "@/components/ds/DropZone";
 import { AppMark, Header } from "@/components/ds/Header";
 import { Slider } from "@/components/ds/Slider";
-import { ApiError, createJob, type FontEntry, getFonts, getLibrary, getLibraryLyrics } from "@/lib/api";
+import { ApiError, createJob, type FontEntry, getDemo, getFonts, getLibrary, getLibraryLyrics } from "@/lib/api";
 import { Pill } from "@/components/ds/Pill";
 import { DEFAULT_CAPTION_STYLE } from "@/lib/captionPresets";
 import { useFontFaces } from "@/lib/useFontFaces";
@@ -66,11 +66,17 @@ export function NewJobForm({ onCreated }: { onCreated: (jobId: string) => void }
 
   const ready = !!song && lyrics.trim().length > 0 && footage.length > 0 && !busy;
 
-  /** Fill the form from library/: first song, its matching .txt, all footage. */
+  /** Open the finished demo job (the AI reels). Without one, fill the form from library/: first song,
+   *  its matching .txt, all footage. */
   async function loadDemo() {
     setError(null);
     setNotice(null);
     try {
+      const demo = await getDemo().catch(() => ({ job_id: null }));
+      if (demo.job_id) {
+        onCreated(demo.job_id);
+        return;
+      }
       const lib = await getLibrary();
       const first = lib.songs[0];
       if (!first) {

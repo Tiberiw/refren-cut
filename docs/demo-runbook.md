@@ -17,7 +17,7 @@ The live demo runs on this laptop. Three browser tabs show three phases of the a
    ```
    It takes about 5 minutes with the cache warm. It prints the three tab URLs and saves the job id in `out/demo-job.txt`.
 3. Open the 3 tabs in Chrome, in this order:
-   1. **New job:** `http://localhost:3000/`. Press **Load demo** so the form shows the song, lyrics and footage. Don't press Generate yet.
+   1. **New job:** `http://localhost:3000/`. **Load demo** opens the finished demo job (the AI reels, from `out/demo-job.txt`). Without a demo job it fills the form from `library/` instead.
    2. **The AI reels (Results)** of the demo job: play the top card once to check it has sound.
    3. **The editor** on the best reel: press Play once (the Player loads its footage) and scrub once.
 4. Set the browser zoom so each tab fits the projector (Ctrl + / Ctrl −). Turn off notifications. Unmute.

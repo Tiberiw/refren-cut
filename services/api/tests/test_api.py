@@ -214,3 +214,21 @@ def test_library_footage_is_linked_not_copied(client, library, paths):
     form = {"clip_length": "30", "library_song": "demo.wav", "library_lyrics": "demo.txt", "library_footage": ["a.mp4"]}
     d = paths / "data" / client.post("/jobs", data=form).json()["job_id"]
     assert (d / "footage" / "a.mp4").samefile(library / "footage" / "a.mp4")
+
+
+def test_demo_points_to_the_finished_demo_job(client, paths):
+    from models import CaptionStyle
+    job = jobs.create_job(clip_length=30, caption_style=CaptionStyle())
+    job.status = "done"
+    (paths / "out").mkdir(parents=True, exist_ok=True)
+    (paths / "out" / "demo-job.txt").write_text(job.id + "\n", encoding="utf-8")
+    assert client.get("/demo").json() == {"job_id": job.id}
+
+
+def test_demo_is_empty_without_a_finished_demo_job(client, paths):
+    assert client.get("/demo").json() == {"job_id": None}
+    from models import CaptionStyle
+    job = jobs.create_job(clip_length=30, caption_style=CaptionStyle())  # still running
+    (paths / "out").mkdir(parents=True, exist_ok=True)
+    (paths / "out" / "demo-job.txt").write_text(job.id, encoding="utf-8")
+    assert client.get("/demo").json() == {"job_id": None}
