@@ -49,6 +49,8 @@ class Services:
     make_analysis_copy: Callable[[Path, Path], Path] | None = None
     # several files per Gemini request: [(proxy, small copy | None)] → [(shots, "gemini" | "motion")]
     analyse_footage_batch: Callable[..., list[tuple[list[Shot], str]]] | None = None
+    # small copy of a rendered clip (with sound) that the judge watches instead of the full MP4
+    make_judge_copy: Callable[[Path, Path], Path] | None = None
 
 
 def song_energy(wav: Path) -> list[float]:
@@ -82,7 +84,7 @@ def real_services() -> Services:
         assign_pack=packs.assign, looks=lambda: packs.LOOKS,
         build_project=project.build_project, render_clip=render.render_clip,
         analyse_footage_file=footage.analyse_file, make_analysis_copy=media.analysis_copy,
-        analyse_footage_batch=footage.analyse_batch,
+        analyse_footage_batch=footage.analyse_batch, make_judge_copy=media.judge_copy,
     )
 
 
@@ -418,7 +420,13 @@ def _run(job: jobs.Job, s: Services) -> None:
         jobs.log(job, f"Rendered clip {i + 1}")
 
         jobs.set_step(job, "judge", "active")
-        score, reason = judge_clip(s.llm, cdir / "clip.mp4", _facts(project), debug, clip_id=cid,
+        watch = cdir / "clip.mp4"
+        if s.make_judge_copy is not None:
+            try:
+                watch = s.make_judge_copy(cdir / "clip.mp4", cdir / "judge.mp4")
+            except Exception:  # noqa: BLE001 — the judge watches the full clip instead
+                watch = cdir / "clip.mp4"
+        score, reason = judge_clip(s.llm, watch, _facts(project), debug, clip_id=cid,
                                    fallback_reason=p.reason)
         clip.score, clip.reason = score, reason
         jobs.log(job, f"Scored clip {i + 1}: {score:.1f}/10" if score is not None else

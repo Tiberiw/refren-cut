@@ -453,3 +453,19 @@ def test_gemini_requests_are_batched_10_files_at_a_time(paths):
     pipeline.run_job_sync(j2, replace(fake_services(Calls()), analyse_footage_file=lambda *a, **k: ([], "motion"),
                                       analyse_footage_batch=batch, make_analysis_copy=None))
     assert batches == []
+
+
+def test_judge_watches_a_small_copy_of_each_clip(job):
+    calls = Calls()
+    made = []
+
+    def judge_copy(src, dst):
+        made.append(Path(src).parent.name)
+        Path(dst).write_bytes(b"small")
+        return Path(dst)
+
+    s = replace(fake_services(calls), make_judge_copy=judge_copy)
+    pipeline.run_job_sync(job, s)
+    assert job.status == "done", job.error
+    judged = [fs[0] for fs in s.llm.files if fs and fs[0].name.startswith("judge")]
+    assert sorted(made) == ["c1", "c2", "c3", "c4"] and len(judged) == 4

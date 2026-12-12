@@ -49,6 +49,17 @@ def analysis_copy(src: Path, dst: Path) -> Path:
     return dst
 
 
+def judge_copy(src: Path, dst: Path) -> Path:
+    """What the judge watches: the rendered clip at 480 px on the short side, 5 fps, with its sound (the judge checks
+    the hook and lip sync). A few MB instead of ~65 MB."""
+    dst.parent.mkdir(parents=True, exist_ok=True)
+    scale = "scale='if(gt(iw,ih),-2,min(480,iw))':'if(gt(iw,ih),min(480,ih),-2)'"
+    _run(_FF + ["-i", str(src), "-vf", f"{scale},fps=5",
+                "-c:v", "libx264", "-preset", "veryfast", "-crf", "30", "-pix_fmt", "yuv420p",
+                "-c:a", "aac", "-b:a", "96k", "-movflags", "+faststart", str(dst)])
+    return dst
+
+
 def compress_audio(src: Path, dst_mp3: Path) -> Path:
     """192 kbps MP3 for uploads (allin1, ElevenLabs): ~7x smaller than the WAV, same timing."""
     dst_mp3.parent.mkdir(parents=True, exist_ok=True)
