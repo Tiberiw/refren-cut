@@ -115,3 +115,19 @@ def motion_scan(src: Path) -> list[float]:
         counts[i] += 1
     return [min(1.0, (s / c) / _MOTION_FULL_SCALE) if c else 0.0 for s, c in zip(sums, counts)]
 
+
+
+_COLOR = re.compile(r"pts_time:([\d.]+).*?lavfi\.signalstats\.YAVG=([\d.]+).*?lavfi\.signalstats\.UAVG=([\d.]+)"
+                    r".*?lavfi\.signalstats\.VAVG=([\d.]+)", re.S)
+
+
+def color_samples(src: Path) -> list[tuple[float, tuple[float, float, float]]]:
+    """Mean colour (Y, U, V, 0-255) at every keyframe: about every 0.5 s on proxies, every 1-2 s on phone
+    footage. Decodes keyframes only, so it is quick even on 4K. Always 8-bit
+    (10-bit HDR phone video is converted first). Used to colour-match consecutive shots."""
+    proc = subprocess.run(
+        ["ffmpeg", "-hide_banner", "-nostats", "-skip_frame", "nokey", "-i", str(src), "-an",
+         "-vf", "scale=64:-2,format=yuv420p,signalstats,metadata=print", "-fps_mode", "passthrough", "-f", "null", "-"],
+        check=True, capture_output=True, text=True,
+    )
+    return [(float(t), (float(y), float(u), float(v))) for t, y, u, v in _COLOR.findall(proc.stderr)]

@@ -4,20 +4,20 @@ What makes a music clip catchy, written as rules. The prompts in `services/api/p
 
 ## Hook first
 - The first second decides if people keep watching. Open on the hook line or the chorus downbeat, never on an intro or silence.
-- The opening shot is the strongest visual we have: the artist's face, the biggest crowd moment, the most motion.
+- The opening shot is the strongest visual we have (best-scored shot), whatever is in it.
 
 ## Rhythm
 - Cuts land on beats, always. Off-beat cuts feel amateur immediately.
-- Verse: cut every 2 bars. Chorus: every bar. Build-up / last bar before a drop: every half bar.
-- Never hold one shot longer than 2 bars. Never cut faster than 0.35 s.
-- Vary rhythm between variants: calm (2 bars), normal (1 bar in chorus), hype (half bars in chorus).
+- Cut once per bar, on the downbeat, in every part and every style (label feedback, 12 Dec). Never cut faster than 0.35 s.
+- Variants differ in moment, footage, pack and look, not in cut speed.
 
 ## Footage
-- Prefer: artist singing (mouth visible on the hook), crowd reacting, close-ups, movement.
-- Avoid: dark, blurry or empty frames, logos of other brands, long static wide shots.
-- No footage moment repeats inside one clip.
-- Never two pieces of the same file back to back (they read as one long shot), and no file takes over a clip.
-- Stay with the opening shot's kind (concert vs vlog/studio) when scores are close; don't alternate every cut.
+- The clip is a **camera roll**: everything that happened recently, cut to the beat. Shots with people have the same priority as everything else (sky, animals, places, food…). Show as many different things as possible.
+- Avoid: dark, blurry or empty frames, logos of other brands.
+- Every file is used once before any file is used again. Repeats add up to **at most 2 s per reel**.
+- A repeated file takes a piece far from the pieces already used (start, middle, end: the illusion of a time skip). No footage moment repeats.
+- Never two pieces of the same file back to back.
+- Colour match: the next shot starts with colours close to the ones the previous shot ends with; if that's too hard, at least avoid harsh jumps.
 - Crop to 9:16 around the subject. If no subject is found, centre crop; blurred-background fill as last resort.
 
 ## Effects
@@ -41,7 +41,7 @@ This section is the source for the effects prompt (`services/api/prompts/effects
 | Directional blur | Rapid whip-pans, zoom-ins, speed-ramped segments | Blends harsh cuts into kinetic movement and masks frame-rate stutter | During the movement |
 | Warm halo | Around bright light sources (streetlamps, glare, rim light) | Soft and warm; deep shadows stay dark | Whole shot |
 | Pre-chorus build | The 2–4 s before the chorus | Gradual zoom-in 100% → 115% plus vignette | 2.0–4.0 s |
-| Snare / clap hits | Every 2nd and 4th beat, alternating between the two options | Scale punch-in to 110% **or** whip-pan blur | 0.2–0.4 s |
+| Snare / clap hits | Rarely: at most once every 4 bars, and only in the flash pack | Flash **or** whip-pan blur. No punch-in "bounce" | 0.2–0.4 s |
 | Colour grade | Whole clip, applied last | One look per job (contrast, white balance, film grain) | — |
 
 **Hard rules: do NOT**
@@ -60,7 +60,7 @@ This section is the source for the effects prompt (`services/api/prompts/effects
 ## Variants
 - A job makes 4 clips. Clips 1–3 use the user's length (20–40 s); clip 4 is the AI's pick (20–50 s, the length follows the chosen section).
 - Clips differ in part of the song (pre-chorus + chorus, chorus, hook, verse, bridge), style (calm/normal/hype), effect pack and colour look. At most 3 of the 4 clips use the same part.
-- Effect packs: punch (zoom punches), flash (flashes and whips), cinematic (smooth, build-up zooms), minimal (few, subtle hits). Each pack has its own look. No effect is mandatory.
+- Effect packs: punch (a zoom transition every 4th cut, build-up zoom), flash (a flash or whip every 4th cut, rare snare hit), cinematic (straight cuts, build-up zoom), minimal (straight cuts). Each pack has its own look. **Don't overuse effects**: no punch-in bounce on cuts, no shake. No effect is mandatory.
 - A shot is never used twice in one clip; different clips may reuse the same shot.
 - Fade-in / fade-out are chosen at random per clip and can be toggled in the editor.
 - All numeric limits live in `shared/limits.json`; code clamps every value to them.

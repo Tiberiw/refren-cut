@@ -3,7 +3,7 @@ from packs import LOOKS, PACKS, assign
 
 
 def test_four_packs_differ():
-    assert len({(p.punch, tuple(p.transitions), tuple(p.beat_effects)) for p in PACKS.values()}) == 4
+    assert len({(p.punch, tuple(p.transitions), tuple(p.beat_effects), p.build_zoom) for p in PACKS.values()}) == 4
 
 
 def test_assign_gives_each_clip_its_own_pack_and_look():

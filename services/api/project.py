@@ -4,8 +4,15 @@ All times inside a Project are clip time: clip_t = song_t - song_start.
 """
 
 import bisect
+import hashlib
+import json
+import math
 import random
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
+from pathlib import Path
+
+import config
 
 from analysis.markers import kicks_snares, snap
 from captions import build_lines
@@ -17,18 +24,25 @@ from packs import LOOKS, PACKS
 EPS = 1e-6
 LIP_SYNC_TAGS = {"artist_face", "closeup"}
 
-# beats per shot: (in chorus, elsewhere)
-_RHYTHM: dict[Style, tuple[int, int]] = {"calm": (8, 8), "normal": (4, 8), "hype": (2, 4)}
+# beats per shot: (in chorus, elsewhere). One bar everywhere, every style (label feedback, 12 Dec).
+_RHYTHM: dict[Style, tuple[int, int]] = {"calm": (4, 4), "normal": (4, 4), "hype": (4, 4)}
 
 _BEAT_FX: dict[EffectType, tuple[float, float]] = {  # (duration, intensity)
     "punch_in": (0.3, 0.6), "whip": (0.25, 0.6), "flash": (0.1, 0.5),
 }
 SHAKE_DURATION, SHAKE_INTENSITY = 0.2, 0.5
 ONE_HIT_GAP = 0.12  # fallback when the clip has no beats: two hits closer than this count as the same beat
-FILE_SHARE_PENALTY = 0.6  # score lost at 100% of the clip so far from one file, so one file can't take over
-SAME_KIND_BONUS = 0.2  # concert vs other footage: a clip stays with its opening shot's kind when scores are close
+FILE_SHARE_PENALTY = 0.6  # when files must repeat: score lost at 100% of the clip so far from one file
 BAD_TAGS = {"dark", "blurry"}
-CONCERT_TAGS = {"stage", "crowd"}
+REPEAT_MAX_S = 2.0  # seconds of a reel that may come from files already used (camera roll: show everything once)
+BEAT_FX_EVERY_BARS = 4  # don't overuse effects: a snare hit at most once every 4 bars
+# Ranking a candidate next shot (camera roll): colour closeness to the previous shot's last frame first,
+# then something not shown yet, then quality. Units: Y/U/V distance (0-255 scale).
+NOVEL_TAG_BONUS = 12.0  # per tag the clip hasn't shown yet
+QUALITY_WEIGHT = 20.0  # per 1.0 of Gemini score
+OPENER_POOL = 5  # the opener is one of the 5 best shots, rotated by the clip's seed, so a job's clips start differently
+FILE_BIAS = 30.0  # a seeded preference per file (0..30), so a job's clips lean on different files
+COLORS_VERSION = "2"  # bump when media.color_samples changes
 
 
 def _clamp(v: float, lo: float, hi: float) -> float:
@@ -98,6 +112,7 @@ class _Pick:
     shot: Shot
     start: float
     speed: float
+    length_used: float = 0.0  # seconds of footage the slot plays
 
 
 class _Footage:
@@ -128,7 +143,38 @@ class _Footage:
         self.used.setdefault(file, []).append((a, b))
 
 
-def _fill(slots: list[float], shots: list[Shot], durations: dict[str, float], prefer: set[str]) -> list[_Pick]:
+Colors = dict[str, list]  # file -> [[t, [y, u, v]], ...] (media.color_samples), sorted by t
+
+
+def _color_at(colors: Colors, file: str, t: float) -> tuple[float, float, float] | None:
+    samples = colors.get(file)
+    if not samples:
+        return None
+    i = bisect.bisect_left([x[0] for x in samples], t)
+    near = [samples[j] for j in (i - 1, i) if 0 <= j < len(samples)]
+    return tuple(min(near, key=lambda x: abs(x[0] - t))[1])  # type: ignore[return-value]
+
+
+def _color_dist(a: tuple | None, b: tuple | None) -> float:
+    return 0.0 if a is None or b is None else math.dist(a, b)
+
+
+def _fill(slots: list[float], shots: list[Shot], durations: dict[str, float],
+          colors: Colors | None = None, seed: int = 0) -> list[_Pick]:
+    """Camera roll: every file once before any file repeats, repeats at most REPEAT_MAX_S per reel and spread
+    over the file (a time skip), never the same file back to back, the next shot colour-matched to the last.
+    People get no priority: the planner's tags are not used here, only quality (score, dark/blurry)."""
+    colors = colors or {}
+    rng = random.Random(seed)
+    clean = sorted((s for s in shots if not (set(s.tags) & BAD_TAGS)), key=lambda s: -s.score)
+    top: list[Shot] = []
+    for s in clean:
+        if s.footage not in {t.footage for t in top}:
+            top.append(s)
+        if len(top) == OPENER_POOL:
+            break
+    opener = top[seed % len(top)].id if top else None
+    bias = {f: rng.uniform(0.0, FILE_BIAS) for f in sorted({s.footage for s in shots})}
     pool = _Footage(durations)
     total = sum(max(0.0, min(s.end, durations.get(s.footage, s.end)) - s.start) for s in shots)
     need_total = sum(slots)
@@ -137,53 +183,126 @@ def _fill(slots: list[float], shots: list[Shot], durations: dict[str, float], pr
     factor = 1.0 if total >= need_total or not need_total else max(0.5, 0.9 * total / need_total)
     used_refs: set[str] = set()
     remainder_n: dict[str, int] = {}
+    file_uses: dict[str, int] = {}
+    shown_tags: set[str] = set()
+    repeat_s = 0.0
     picks: list[_Pick] = []
+    by_file: dict[str, list[Shot]] = {}
+    for sh in shots:
+        by_file.setdefault(sh.footage, []).append(sh)
 
     def can_slow(s: Shot) -> bool:
         return not (set(s.tags) & LIP_SYNC_TAGS)
 
-    file_uses: dict[str, int] = {}
+    def bad(s: Shot) -> bool:
+        return bool(set(s.tags) & BAD_TAGS)
 
-    def concert(s: Shot) -> bool:
-        return bool(set(s.tags) & CONCERT_TAGS)
+    def prev_color() -> tuple | None:
+        if not picks:
+            return None
+        last = picks[-1]
+        return _color_at(colors, last.shot.footage, last.start + last.length_used)
 
-    def rank(s: Shot) -> tuple[bool, bool, bool, float]:
-        # Never the previous shot's file when another fits (back-to-back pieces read as one long shot),
-        # no dark/blurry shot when a clean one fits, then the plan's tags, then score: minus the file's share
-        # of the clip so far, plus a bonus for the opening shot's kind (concert or not) so the clip stays
-        # visually consistent.
-        prev = picks[-1].shot.footage if picks else None
-        share = file_uses.get(s.footage, 0) / len(picks) if picks else 0.0
-        same_kind = bool(picks) and concert(s) == concert(picks[0].shot)
-        return (s.footage != prev, not (set(s.tags) & BAD_TAGS), bool(set(s.tags) & prefer),
-                s.score - FILE_SHARE_PENALTY * share + (SAME_KIND_BONUS if same_kind else 0.0))
+    def value(s: Shot, a: float) -> float:
+        if not picks:  # the opener: one of the best shots (whatever is in it), chosen by the clip's seed
+            return (1.0 if s.id == opener else 0.0) + s.score
+        share = file_uses.get(s.footage, 0) / len(picks)
+        novel = len(set(s.tags) - shown_tags - BAD_TAGS)
+        return (-_color_dist(prev_color(), _color_at(colors, s.footage, a)) + NOVEL_TAG_BONUS * novel
+                + QUALITY_WEIGHT * (s.score - FILE_SHARE_PENALTY * share) + bias[s.footage])
 
     def take(s: Shot, ref: str, a: float, slot: float, speed: float) -> None:
+        nonlocal repeat_s
         speed = _clamp(speed, 0.5, 1.0)
         pool.use(s.footage, a, a + slot * speed)
+        if file_uses.get(s.footage):
+            repeat_s += slot
         used_refs.add(ref)
         file_uses[s.footage] = file_uses.get(s.footage, 0) + 1
-        picks.append(_Pick(ref=ref, shot=s, start=a, speed=speed))
+        shown_tags.update(s.tags)
+        pk = _Pick(ref=ref, shot=s, start=a, speed=speed)
+        pk.length_used = slot * speed
+        picks.append(pk)
 
     def free_len(s: Shot) -> tuple[float, float, float]:
         a, b = pool.free(s.footage, s.start, s.end)
         return a, b, b - a
 
-    for slot in slots:
-        # a) an unused shot long enough (slowed by the global factor when footage is short)
-        cands = []
+    def spread_start(s: Shot, need: float) -> float | None:
+        """Start of a free piece of `s` as far as possible from the file's used pieces (a time skip).
+        Short footage (it must be slowed to fill the clip): no spread, it would leave gaps too small to use."""
+        if factor < 1.0:
+            a, _, n = free_len(s)
+            return a if n >= need - EPS else None
+        used = pool.used.get(s.footage, [])
+        end = min(s.end, durations.get(s.footage, s.end))
+        best, best_d = None, -1.0
+        n = int((end - need - s.start) / 0.25 + EPS)
+        for k in range(n + 1):
+            a = s.start + k * 0.25
+            b = a + need
+            if any(a < ub - EPS and b > ua + EPS for ua, ub in used):
+                continue
+            d = min((min(abs(a - ub), abs(ua - b)) for ua, ub in used), default=0.0)
+            if d > best_d:
+                best, best_d = a, d
+        return best
+
+    def new_file_cands(allow_bad: bool) -> list[tuple[float, Shot, float, float]]:
+        out = []
         for s in shots:
-            if s.id in used_refs:
+            if s.id in used_refs or file_uses.get(s.footage) or (bad(s) and not allow_bad):
                 continue
             speed = factor if can_slow(s) else 1.0
             a, _, n = free_len(s)
             if n >= slot * speed - EPS:
-                cands.append((rank(s), s, a, speed))
+                out.append((value(s, a), s, a, speed))
+        return out
+
+    def repeat_cands(allow_bad: bool) -> list[tuple[float, Shot, float, float]]:
+        prev = picks[-1].shot.footage if picks else None
+        out = []
+        for f, fshots in by_file.items():
+            if not file_uses.get(f) or (f == prev and len(file_uses) > 1):
+                continue
+            for s in fshots:
+                if bad(s) and not allow_bad:
+                    continue
+                speed = factor if can_slow(s) else 1.0
+                a = spread_start(s, slot * speed)
+                if a is not None:
+                    out.append((value(s, a), s, a, speed))
+        return out
+
+    def take_repeat(c: tuple[float, Shot, float, float]) -> None:
+        _, s, a, speed = c
+        remainder_n[s.id] = remainder_n.get(s.id, 0) + 1
+        take(s, f"{s.id}~{remainder_n[s.id]}", a, slot, speed)
+
+    for slot in slots:
+        # a) a clean shot from a file not used yet
+        cands = new_file_cands(allow_bad=False)
         if cands:
             _, s, a, speed = max(cands, key=lambda c: c[0])
             take(s, s.id, a, slot, speed)
             continue
-        # b) the longest unused shot, slowed down (never a lip-sync shot)
+        # b) a repeat inside the reel's repeat budget, far from the file's used pieces
+        if repeat_s + slot <= REPEAT_MAX_S + EPS:
+            cands = repeat_cands(allow_bad=False)
+            if cands:
+                take_repeat(max(cands, key=lambda c: c[0]))
+                continue
+        # c) a dark/blurry shot from an unused file, then any repeat (footage too short for the rules)
+        cands = new_file_cands(allow_bad=True)
+        if cands:
+            _, s, a, speed = max(cands, key=lambda c: c[0])
+            take(s, s.id, a, slot, speed)
+            continue
+        cands = repeat_cands(allow_bad=False) or repeat_cands(allow_bad=True)
+        if cands:
+            take_repeat(max(cands, key=lambda c: c[0]))
+            continue
+        # d) the longest unused shot, slowed down (never a lip-sync shot)
         cands = [(free_len(s), s) for s in shots if s.id not in used_refs and can_slow(s)]
         cands = [(f, s) for f, s in cands if f[2] >= slot * 0.5 - EPS]
         if cands:
@@ -191,18 +310,17 @@ def _fill(slots: list[float], shots: list[Shot], durations: dict[str, float], pr
             (a, _, n), s = max(cands, key=lambda c: (c[1].footage != prev, c[0][2]))
             take(s, s.id, a, slot, n / slot)
             continue
-        # c) the unused remainder of a shot already used (a different footage moment)
+        # e) the unused remainder of a shot already used (a different footage moment)
         cands = [(free_len(s), s) for s in shots]
         cands = [(f, s) for f, s in cands if f[2] >= slot - EPS or (can_slow(s) and f[2] >= slot * 0.5 - EPS)]
         if cands:
             prev = picks[-1].shot.footage if picks else None
             (a, _, n), s = max(cands, key=lambda c: (c[1].footage != prev, c[0][2], c[1].score))
             remainder_n[s.id] = remainder_n.get(s.id, 0) + 1
-            # same slow-down as everything else when footage is short, so it doesn't run out early
             speed = (factor if n >= slot * factor - EPS else n / slot) if can_slow(s) else 1.0
             take(s, f"{s.id}~{remainder_n[s.id]}", a, slot, speed)
             continue
-        # d) last resort: any free footage in any file, else the best shot again (never crash)
+        # f) last resort: any free footage in any file, else the best shot again (never crash)
         best = None
         for file, dur in durations.items():
             a, b = pool.free(file, 0.0, dur)
@@ -241,10 +359,10 @@ def _effects(pack_id: PackId, length: float, cuts: list[float], markers: Markers
     chorus = [s for s in markers.sections if s.label == "chorus"]
     if pack.beat_effects:
         k = 0
-        bars_hit: set[int] = set()
+        last_bar = -10 ** 9
         for t in markers.snares:
             bar = bisect.bisect_right(markers.downbeats, t + EPS) - 1
-            if not _in_chorus(t, chorus) or not free_beat(t) or bar in bars_hit:
+            if not _in_chorus(t, chorus) or not free_beat(t) or bar - last_bar < BEAT_FX_EVERY_BARS:
                 continue
             kind = pack.beat_effects[k % len(pack.beat_effects)]
             dur, inten = _BEAT_FX[kind]
@@ -252,7 +370,7 @@ def _effects(pack_id: PackId, length: float, cuts: list[float], markers: Markers
                 continue
             out.append((t, kind, dur, inten))
             hits.append(t)
-            bars_hit.add(bar)
+            last_bar = bar
             k += 1
     if pack.shake_on_vocal_peaks:
         for t in markers.vocal_peaks:
@@ -267,6 +385,47 @@ def _effects(pack_id: PackId, length: float, cuts: list[float], markers: Markers
                 out.append((c - dur, "build_zoom", dur, 1.0))
     out.sort(key=lambda e: e[0])
     return [Effect(id=f"e{i + 1}", t=t, type=kind, duration=d, intensity=x) for i, (t, kind, d, x) in enumerate(out)]
+
+
+# ---------- footage colours (for colour matching), cached by file content ----------
+
+def _colors_one(src: Path) -> list:
+    from analysis.media import color_samples
+    st = src.stat()
+    key = hashlib.sha1(f"{COLORS_VERSION}|{src.name}|{st.st_size}|{int(st.st_mtime)}".encode()).hexdigest()[:16]
+    cache = config.OUT / "cache" / "colors" / f"{key}.json"
+    if cache.is_file():
+        return json.loads(cache.read_text(encoding="utf-8"))
+    samples = [[t, list(c)] for t, c in color_samples(src)]
+    cache.parent.mkdir(parents=True, exist_ok=True)
+    tmp = cache.with_suffix(".tmp")
+    tmp.write_text(json.dumps(samples), encoding="utf-8")
+    tmp.replace(cache)
+    return samples
+
+
+def footage_colors(job_id: str, files: list[str]) -> Colors:
+    """Mean colour samples per footage file of a job (from data/<job>/footage, else its proxy). Missing or
+    unreadable files are left out: the clip is then built without colour matching for them."""
+    def find(name: str) -> Path | None:
+        for p in (config.DATA / job_id / "footage" / name, config.OUT / job_id / "proxies" / name):
+            if p.is_file():
+                return p
+        return None
+
+    paths = {f: find(f) for f in files}
+    todo = [(f, p) for f, p in paths.items() if p is not None]
+    if not todo:
+        return {}
+
+    def one(item: tuple[str, Path]) -> tuple[str, list]:
+        try:
+            return item[0], _colors_one(item[1])
+        except Exception:  # noqa: BLE001 - colour matching is a nicety, never a failure
+            return item[0], []
+
+    with ThreadPoolExecutor(max_workers=8) as ex:
+        return {f: c for f, c in ex.map(one, todo) if c}
 
 
 # ---------- build ----------
@@ -285,13 +444,15 @@ def _markers(song: SongAnalysis, s: float, e: float, vocal_peaks: list[float]) -
 def build_project(*, job_id: str, clip_id: str, plan: ClipPlan, song: SongAnalysis, words: list[WordTiming],
                   shots: list[Shot], footage_durations: dict[str, float], vocal_peaks: list[float],
                   caption_style: CaptionStyle | None, pack: PackId, look: LookId, seed: int,
-                  ai_pick: bool) -> Project:
+                  ai_pick: bool, colors: Colors | None = None) -> Project:
     s, e = fit_window(song, plan.start, plan.length)
     length = round(e - s, 6)
     cuts = cut_times(song, s, e, plan.style, song.sections)
     bounds = [0.0] + cuts + [length]
     slots = [b - a for a, b in zip(bounds, bounds[1:])]
-    picks = _fill(slots, shots, footage_durations, set(plan.prefer_tags)) if shots else []
+    if colors is None:
+        colors = footage_colors(job_id, sorted({sh.footage for sh in shots}))
+    picks = _fill(slots, shots, footage_durations, colors, seed) if shots else []
     p = PACKS[pack]
     placements = []
     for i, (pick, t, slot) in enumerate(zip(picks, bounds, slots)):

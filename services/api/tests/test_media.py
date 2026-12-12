@@ -124,3 +124,29 @@ def test_judge_copy_keeps_sound_and_is_small(video, tmp_path):
     v = [s for s in _streams(small) if s["codec_type"] == "video"][0]
     assert min(v["width"], v["height"]) == 480
     assert small.stat().st_size < (tmp_path / "clip_a.mp4").stat().st_size / 3
+
+
+def test_color_samples_follow_the_picture(tmp_path):
+    """Mean Y/U/V about every half second; red then green must read as two different colours."""
+    import subprocess
+    from analysis.media import color_samples
+    src = tmp_path / "rg.mp4"
+    subprocess.run(["ffmpeg", "-y", "-hide_banner", "-loglevel", "error", "-f", "lavfi", "-i",
+                    "color=c=red:s=64x64:r=30:d=2[a];color=c=green:s=64x64:r=30:d=2[b];[a][b]concat=n=2:v=1",
+                    "-g", "15", "-pix_fmt", "yuv420p", str(src)], check=True)
+    samples = color_samples(src)
+    assert len(samples) >= 6 and all(len(c) == 3 for _, c in samples)
+    red = [c for t, c in samples if t < 1.5]
+    green = [c for t, c in samples if t > 2.5]
+    assert red and green
+    assert red[0][2] > 200 and green[0][2] < 100  # V (red-difference) high for red, low for green
+
+
+def test_color_samples_are_8_bit_for_10_bit_footage(tmp_path):
+    import subprocess
+    from analysis.media import color_samples
+    src = tmp_path / "hdr.mp4"
+    subprocess.run(["ffmpeg", "-y", "-hide_banner", "-loglevel", "error", "-f", "lavfi", "-i",
+                    "color=c=white:s=64x64:r=30:d=1", "-pix_fmt", "yuv420p10le", "-c:v", "libx265", str(src)],
+                   check=True)
+    assert all(0 <= v <= 255 for _, c in color_samples(src) for v in c)

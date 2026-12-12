@@ -14,14 +14,15 @@ class Pack(BaseModel):
 
 
 PACKS: dict[PackId, Pack] = {
-    # punchy zoom: hard punch-ins, zoom cuts, punch-in on chorus snares, shake on vocal shouts
-    "punch": Pack(punch=0.12, transitions=["zoom", "none"], beat_effects=["punch_in"],
-                  build_zoom=True, shake_on_vocal_peaks=True),
-    # flash / whip: light punch, a flash or whip on every other cut, flash/whip alternating on chorus snares
-    "flash": Pack(punch=0.06, transitions=["flash", "none", "whip", "none"], beat_effects=["whip", "flash"],
-                  build_zoom=False, shake_on_vocal_peaks=True),
-    # smooth / cinematic: gentle punch, straight cuts, the build-up zoom carries the energy
-    "cinematic": Pack(punch=0.04, transitions=["none"], beat_effects=[],
+    # Don't overuse effects (label feedback, 12 Dec): no punch-in "bounce" on cuts, no shake.
+    # punch: a zoom transition every 4th cut, build-up zoom before a chorus
+    "punch": Pack(punch=0.0, transitions=["zoom", "none", "none", "none"], beat_effects=[],
+                  build_zoom=True, shake_on_vocal_peaks=False),
+    # flash / whip: a flash or whip every 4th cut, a rare flash/whip on a chorus snare (once every 4 bars)
+    "flash": Pack(punch=0.0, transitions=["flash", "none", "none", "none", "whip", "none", "none", "none"],
+                  beat_effects=["flash", "whip"], build_zoom=False, shake_on_vocal_peaks=False),
+    # smooth / cinematic: straight cuts, the build-up zoom carries the energy
+    "cinematic": Pack(punch=0.0, transitions=["none"], beat_effects=[],
                       build_zoom=True, shake_on_vocal_peaks=False),
     # minimal: clean cuts only
     "minimal": Pack(punch=0.0, transitions=["none"], beat_effects=[],
