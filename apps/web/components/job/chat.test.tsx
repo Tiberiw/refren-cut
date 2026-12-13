@@ -49,6 +49,23 @@ beforeEach(() => {
 });
 
 describe("ChatPanel", () => {
+  it("scrolls to the end without returning the browser's scroll Promise from the effect", async () => {
+    // Newer Chrome returns a Promise from scrollIntoView; an effect must return nothing or a cleanup.
+    const proto = Element.prototype as unknown as { scrollIntoView?: unknown };
+    const old = proto.scrollIntoView;
+    proto.scrollIntoView = () => Promise.resolve();
+    const err = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      render(<ChatPanel job={JOB} pausedAt={{}} />);
+      await act(async () => type("make #2 calmer"));
+      const bad = err.mock.calls.filter((c) => String(c[0]).includes("useEffect must not return"));
+      expect(bad).toEqual([]);
+    } finally {
+      err.mockRestore();
+      proto.scrollIntoView = old;
+    }
+  });
+
   it("labels targets by rank and variants after their original", () => {
     render(<ChatPanel job={JOB} pausedAt={{}} />);
     const pills = screen.getAllByRole("button", { pressed: false }).map((b) => b.textContent);

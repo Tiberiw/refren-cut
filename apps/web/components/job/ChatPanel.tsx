@@ -71,7 +71,10 @@ export function ChatPanel({ job, pausedAt, onChanged }: Props) {
   const paused = target !== "all" ? pausedAt[target] ?? null : null;
   const at = paused !== null && paused !== dismissed ? paused : null;
 
-  useEffect(() => bottom.current?.scrollIntoView?.({ block: "end" }), [messages, waiting]);
+  useEffect(() => {
+    // Braces matter: newer Chrome returns a Promise here, and an effect may only return a cleanup.
+    bottom.current?.scrollIntoView?.({ block: "end" });
+  }, [messages, waiting]);
 
   async function send() {
     const message = text.trim();
