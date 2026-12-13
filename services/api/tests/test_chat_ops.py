@@ -141,3 +141,10 @@ def test_set_pack_and_move_moment(base, ctx):
 def test_tiktok_caption_normalises_cedilla(base, ctx):
     (p, _, _), _ = run(base, ctx, [op("set_tiktok_caption", value="  Ţine-mă şi nu-mi da drumul #fyp ")])
     assert p.meta.tiktok_caption == "Ține-mă și nu-mi da drumul #fyp"
+
+
+def test_swap_prefers_files_the_clip_does_not_use_yet(base, ctx):
+    """editing-rules: every file is used once before any file is used again."""
+    ctx.shots.append(Shot(id="h1", footage="c.mp4", start=20, end=30, score=0.97, tags=["crowd"]))
+    (p, _, _), _ = run(base, ctx, [op("swap_shot", at=2.5, tags=["crowd"])])
+    assert p.shots[1].shot_ref == "d1"   # h1 scores higher but c.mp4 is already in the clip

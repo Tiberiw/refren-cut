@@ -3,7 +3,7 @@
 import re
 from typing import Literal
 
-from pydantic import BaseModel, Field, field_validator, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from config import FONT_POOL
 
@@ -327,6 +327,11 @@ ChatOpName = Literal["move_moment", "set_length", "set_style", "set_pack", "set_
                      "make_variant"]
 
 
+def _all_required(schema: dict) -> None:
+    """In the JSON schema Gemini gets, every field is required (it omits optional ones); Python keeps defaults."""
+    schema["required"] = list(schema.get("properties", {}))
+
+
 _OP_NEEDS_VALUE = {"move_moment", "set_length", "set_style", "set_pack", "set_look", "adjust", "toggle_effect",
                    "set_fade", "set_transition", "set_caption_style", "set_tiktok_caption"}
 _OP_NEEDS_KEY = {"adjust", "toggle_effect", "set_fade", "set_caption_style"}
@@ -335,6 +340,8 @@ _OP_NEEDS_KEY = {"adjust", "toggle_effect", "set_fade", "set_caption_style"}
 class ChatOp(BaseModel):
     """One edit the chat asks for. `value` is always text (Gemini schemas handle one type best); code parses it.
     A missing value/key fails validation, so llm.generate_json retries with the reason."""
+    model_config = ConfigDict(json_schema_extra=_all_required)
+
     clip: str                       # a clip id, or "all" (every clip of the message's target)
     op: ChatOpName
     value: str | None = None
@@ -361,6 +368,8 @@ class ChatOp(BaseModel):
 
 
 class ChatAnswer(BaseModel):
+    model_config = ConfigDict(json_schema_extra=_all_required)
+
     why: str = ""
     reply: str
     ops: list[ChatOp] = []

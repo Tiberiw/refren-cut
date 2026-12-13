@@ -69,7 +69,8 @@ def _pick(ctx: edits.Context, p: Project, i: int, used: set[str], tags: list[str
     if tags:
         full = [s for s in ok if set(tags) <= set(s.tags)]
         ok = full or [s for s in ok if set(tags) & set(s.tags)]
-    return max(ok, key=lambda s: s.score, default=None)
+    in_clip = {pl.footage for pl in p.shots}  # a file the clip doesn't show yet first (editing-rules: Footage)
+    return max(ok, key=lambda s: (f"proxies/{s.footage}" not in in_clip, s.score), default=None)
 
 
 def swap_shots(p: Project, ctx: edits.Context, *, at: float | None, tags: list[str], avoid_tags: list[str],
