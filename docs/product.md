@@ -59,6 +59,7 @@ Dark, minimal, modern, "artist" feel, built strictly on `web_video_editor_ui_col
 - Each card: player, rank + score, song part + length, English reason, TikTok caption with copy button, Edit, Download (one MP4), Make another version
 - The clip whose length the planner chose is marked with a yellow "AI's pick · 42s" pill
 - "Make another version" adds a card right after the original, labelled "variant of #N"
+- **Chat** (right column, once all clips are done): the author asks for changes in plain words ("make #2 calmer", "no flashes", "swap the shot at 0:05 for a crowd shot") to one clip or all of them. The AI applies them as a new version of each clip (re-rendered), shows what changed as chips with Undo, and says plainly what it can't do. Pausing a clip lets "here" point at that moment. Spec: `docs/superpowers/specs/2026-12-13-clip-chat-design.md`
 
 **4. Editor** — see `editor.md`.
 

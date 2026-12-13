@@ -65,6 +65,8 @@ Five zones (desktop 16:9): header 48 px · left tool rail + drawer 280 px · cen
 
 **Where edits run.** Slider-type edits run in the browser (instant). Move moment, Length, Style, Reset and Make another version are server calls that return a new `project.json` (not saved until Save). Save sends the project to the API, which re-validates, writes the new version and re-renders the MP4 in the background; the Results card shows "updating" meanwhile.
 
+**Chat on the Results screen.** The chat makes the same edits (moment, length, style, pack, look, colour sliders, effects on/off, fades, transitions, shot swap, caption style, TikTok caption, another version) through the server's edit code (`chat_ops.py` + `edits.save`), each message saved as a new version. Crop, speed, slip and caption word fixes stay in the editor.
+
 **If the editor runs late,** drop in this order: speed-ramp curve presets, speed, slip, caption timing fix. Swap shot, move crop, effects, look and caption colours stay.
 
 ## Later (roadmap)
