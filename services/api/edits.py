@@ -208,6 +208,9 @@ def run_action(s: Any, job_id: str, clip_id: str, name: str, value: Any) -> Proj
 class _Renderer:
     def __init__(self) -> None:
         self._lock = threading.Lock()
+        # one re-render at a time: the render service queues anyway, and a request waiting in its queue counts
+        # against render.TIMEOUT (a chat edit on all clips would otherwise time out the last ones)
+        self._slot = threading.Lock()
         self._state: dict[tuple[str, str], dict] = {}
         self._threads: list[threading.Thread] = []
 
@@ -227,7 +230,8 @@ class _Renderer:
         while True:
             clip = job.clips.get(clip_id)
             try:
-                s.render_clip(p, clip_dir(job.id, clip_id) / "clip.mp4")
+                with self._slot:
+                    s.render_clip(p, clip_dir(job.id, clip_id) / "clip.mp4")
                 if clip:
                     clip.video_url = f"{config.API_BASE}/files/{job.id}/{clip_id}/clip.mp4?v={p.version}"
                     clip.length = p.length

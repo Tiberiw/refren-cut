@@ -160,6 +160,32 @@ def test_two_quick_saves_render_only_the_latest(setup):
     assert setup["job"].clips["c1"].video_url.endswith("?v=3")
 
 
+def test_saves_on_several_clips_render_one_at_a_time(setup):
+    """The render service queues renders; each request may wait only so long (render.TIMEOUT), so re-renders
+    go to it one by one instead of all waiting in its queue at once."""
+    c, fake = setup["client"], setup["fake"]
+    active, peak = [0], [0]
+    lock = threading.Lock()
+    real = fake.render_clip
+
+    def counting(p, mp4):
+        with lock:
+            active[0] += 1
+            peak[0] = max(peak[0], active[0])
+        import time
+        time.sleep(0.05)
+        with lock:
+            active[0] -= 1
+        return real(p, mp4)
+
+    fake.render_clip = counting
+    for cid in ("c1", "c2", "c3", "c4"):
+        assert c.put(f"/jobs/fixture/clips/{cid}/project", json=get_project(c, cid)).status_code == 200
+    edits.wait_idle()
+    assert len(fake.rendered) == 4
+    assert peak[0] == 1
+
+
 def test_save_rejects_a_project_for_another_clip(setup):
     c = setup["client"]
     p = get_project(c)
