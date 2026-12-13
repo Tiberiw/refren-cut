@@ -84,11 +84,16 @@ export function NewJobForm({ onCreated }: { onCreated: (jobId: string) => void }
 
   /** Open the finished demo job (the AI reels). Without one, fill the form from library/: first song,
    *  its matching .txt, all footage. */
-  async function loadDemo() {
+  /** The finished visualizer demo; without one, the song and lyrics with no footage (Generate makes a visualizer). */
+  async function loadVisualizerDemo() {
+    await loadDemo("visualizer");
+  }
+
+  async function loadDemo(kind?: "visualizer") {
     setError(null);
     setNotice(null);
     try {
-      const demo = await getDemo().catch(() => ({ job_id: null }));
+      const demo = await getDemo(kind).catch(() => ({ job_id: null }));
       if (demo.job_id) {
         onCreated(demo.job_id);
         return;
@@ -104,7 +109,7 @@ export function NewJobForm({ onCreated }: { onCreated: (jobId: string) => void }
       setSong(first);
       setSeconds((cur) => ({ ...cur, ...Object.fromEntries(Object.entries(lib.footage_seconds ?? {})
         .map(([n, s]) => [`lib:${n}`, s])) }));
-      setFootage(lib.footage);
+      setFootage(kind === "visualizer" ? [] : lib.footage);
       if (txt) setLyrics(await getLibraryLyrics(txt));
       else {
         setLyrics("");
@@ -137,7 +142,8 @@ export function NewJobForm({ onCreated }: { onCreated: (jobId: string) => void }
         center={<span className="text-muted">New job</span>}
         right={
           <>
-          <Pill onClick={loadDemo}>Load demo</Pill>
+          <Pill onClick={() => loadDemo()}>Load demo</Pill>
+          <Pill onClick={loadVisualizerDemo}>Visualizer demo</Pill>
           <CtaButton disabled={!ready} onClick={generate}>
             {busy ? "Starting…" : "Generate ▸"}
           </CtaButton>

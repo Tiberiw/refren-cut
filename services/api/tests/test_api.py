@@ -229,6 +229,18 @@ def test_demo_points_to_the_finished_demo_job(client, paths):
     assert client.get("/demo").json() == {"job_id": job.id}
 
 
+def test_visualizer_demo_has_its_own_job(client, paths):
+    """The Visualizer demo button opens out/demo-visualizer-job.txt; Load demo keeps out/demo-job.txt."""
+    from models import CaptionStyle
+    edit, vis = (jobs.create_job(clip_length=30, caption_style=CaptionStyle()) for _ in range(2))
+    edit.status = vis.status = "done"
+    (paths / "out").mkdir(parents=True, exist_ok=True)
+    (paths / "out" / "demo-job.txt").write_text(edit.id, encoding="utf-8")
+    (paths / "out" / "demo-visualizer-job.txt").write_text(vis.id, encoding="utf-8")
+    assert client.get("/demo?kind=visualizer").json() == {"job_id": vis.id}
+    assert client.get("/demo").json() == {"job_id": edit.id}
+
+
 def test_demo_is_empty_without_a_finished_demo_job(client, paths):
     assert client.get("/demo").json() == {"job_id": None}
     from models import CaptionStyle

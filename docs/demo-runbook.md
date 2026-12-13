@@ -16,6 +16,11 @@ The live demo runs on this laptop. Three browser tabs show three phases of the a
    scripts/demo-job.sh
    ```
    It takes about 5 minutes with the cache warm. It prints the three tab URLs and saves the job id in `out/demo-job.txt`.
+   Then the visualizer demo (song and lyrics, no footage: the 16:9 generated visualizer, about 5 minutes):
+   ```bash
+   scripts/demo-visualizer-job.sh            # or: scripts/demo-visualizer-job.sh <finished job id>
+   ```
+   It saves the job id in `out/demo-visualizer-job.txt`; the **Visualizer demo** button on New job opens it.
 3. Open the 3 tabs in Chrome, in this order:
    1. **New job:** `http://localhost:3000/`. **Load demo** opens the finished demo job (the AI reels, from `out/demo-job.txt`). Without a demo job it fills the form from `library/` instead.
    2. **The AI reels (Results)** of the demo job: play the top card once to check it has sound.

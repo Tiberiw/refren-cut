@@ -296,9 +296,11 @@ def benchmark_file(scan_id: str, path: str) -> FileResponse:
 
 
 @app.get("/demo")
-def demo() -> dict:
-    """The finished demo job (scripts/demo-job.sh writes its id to out/demo-job.txt), for the Load demo button."""
-    f = config.OUT / "demo-job.txt"
+def demo(kind: str = "edit") -> dict:
+    """The finished demo job, for the Load demo button (scripts/demo-job.sh writes its id to out/demo-job.txt), or
+    with kind=visualizer the finished visualizer demo, for the Visualizer demo button
+    (scripts/demo-visualizer-job.sh writes out/demo-visualizer-job.txt)."""
+    f = config.OUT / ("demo-visualizer-job.txt" if kind == "visualizer" else "demo-job.txt")
     job_id = f.read_text(encoding="utf-8").strip() if f.is_file() else ""
     job = jobs.get(job_id) if job_id else None
     return {"job_id": job.id if job and job.status == "done" else None}

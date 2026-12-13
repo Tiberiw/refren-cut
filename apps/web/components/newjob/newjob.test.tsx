@@ -179,6 +179,35 @@ describe("Load demo", () => {
   });
 });
 
+describe("Visualizer demo", () => {
+  beforeEach(() => {
+    vi.mocked(api.createJob).mockReset();
+    vi.mocked(api.getDemo).mockClear();
+  });
+
+  it("opens the finished visualizer demo job when there is one", async () => {
+    vi.mocked(api.getDemo).mockResolvedValueOnce({ job_id: "vis7" });
+    const onCreated = await setup();
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Visualizer demo" })));
+    expect(api.getDemo).toHaveBeenCalledWith("visualizer");
+    expect(onCreated).toHaveBeenCalledWith("vis7");
+    expect(api.createJob).not.toHaveBeenCalled();
+  });
+
+  it("without one, fills the song and lyrics with no footage, so Generate makes a visualizer", async () => {
+    vi.mocked(api.createJob).mockResolvedValue({ job_id: "v1" });
+    const onCreated = await setup();
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Visualizer demo" })));
+    expect(await screen.findByText("si-scuze.wav")).toBeTruthy();
+    expect(screen.queryByText("a.mp4")).toBeNull();
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: /Generate/ })));
+    const form = vi.mocked(api.createJob).mock.calls[0][0];
+    expect(form.song).toBe("si-scuze.wav");
+    expect(form.footage).toEqual([]);
+    expect(onCreated).toHaveBeenCalledWith("v1");
+  });
+});
+
 describe("Footage length rules", () => {
   beforeEach(() => {
     clipSeconds = 60;
