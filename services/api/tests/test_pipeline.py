@@ -624,6 +624,36 @@ def test_no_footage_attaches_the_lyric_symbol_to_every_draft(job, paths):
     assert any("Chosen symbol: a dried rose crumbling into ash" in l.msg for l in jobs.view(job).log)
 
 
+def test_each_image_draft_gets_a_different_object(job, paths):
+    """User, 13 Dec: the colour, black & white and second colour drafts each show their own generated object."""
+    _no_footage(paths)
+
+    def make_symbol(llm, lyrics, out_dir, debug_dir):
+        for f in ("symbol.png", "symbol-2.png", "symbol-3.png", "artwork.png"):
+            (out_dir / f).write_bytes(b"png")
+        return {"symbol": "a phone case", "mapping": "m", "accent": "#FF0000", "artwork": "artwork.png",
+                "symbols": [{"file": "symbol.png", "symbol": "a phone case", "accent": "#FF0000"},
+                            {"file": "symbol-2.png", "symbol": "a sweatshirt", "accent": "#00FF00"},
+                            {"file": "symbol-3.png", "symbol": "a photograph", "accent": "#0000FF"}]}
+
+    from project import VARIANTS
+    base = fake_services(Calls(), make_symbol=make_symbol)
+
+    def build_project(**kw):  # the real draft tree: colour, mono, cd, colour
+        p = base.build_project(**kw)
+        p.visual.object = VARIANTS[(kw["seed"] - 1) % len(VARIANTS)][0]
+        return p
+
+    pipeline.run_job_sync(job, replace(base, build_project=build_project))
+    vis = [Project.model_validate_json((paths / "out" / "j1" / c / "project.json").read_text(encoding="utf-8")).visual
+           for c in ("c1", "c2", "c3", "c4")]
+    images = [v for v in vis if v.object != "cd"]
+    assert sorted(v.symbol for v in images) == ["symbol-2.png", "symbol-3.png", "symbol.png"]
+    assert len({v.accent for v in images}) == 3  # each image's own accent colour
+    assert all(v.artwork == "artwork.png" for v in vis if v.object == "cd")
+    assert any("a phone case; a sweatshirt; a photograph" in l.msg for l in jobs.view(job).log)
+
+
 def test_footage_jobs_make_no_symbol(job):
     seen = []
     pipeline.run_job_sync(job, fake_services(Calls(), make_symbol=lambda *a: seen.append(a)))

@@ -8,11 +8,18 @@ from fakes import FakeLlm
 LYRICS = "Te-ai săturat de scuze,\nHusa telefonului s-a îndrăgostit de poza ta\nPoți să mă ștergi din trecut"
 
 
-def answer(obj="a cracked phone case holding a faded photo", **kw):
+ALTS = [{"symbol": "an oversized grey sweatshirt", "mapping": "The sweatshirt she kept.",
+         "image_prompt": "an oversized grey sweatshirt, dark background"},
+        {"symbol": "a single fading photograph", "mapping": "The past he wants erased.",
+         "image_prompt": "a single fading photograph, dark background"}]
+
+
+def answer(obj="a cracked phone case holding a faded photo", alternatives=None, **kw):
     return json.dumps({"theme": "regret after a breakup", "conflict": "wanting to be forgiven vs being erased",
                        "symbol": obj, "mapping": "The case kept her photo even after she erased him.",
                        "image_prompt": f"{obj}, dark background, soft ambient light",
-                       "artwork_prompt": "an album cover for a song about apologies", **kw})
+                       "artwork_prompt": "an album cover for a song about apologies",
+                       "alternatives": ALTS if alternatives is None else alternatives, **kw})
 
 
 def test_choice_reads_the_whole_lyrics_and_keeps_the_mapping(tmp_path):
@@ -33,35 +40,59 @@ def test_generic_music_props_are_refused_and_asked_again(tmp_path):
 def test_no_lyrics_no_symbol_and_no_call(tmp_path):
     calls = []
     out = sym.make_symbol(FakeLlm([]), "   \n", tmp_path / "job", tmp_path / "debug",
-                          generate=lambda prompt, dst: calls.append(prompt), cache_dir=tmp_path / "cache")
+                          generate=lambda prompt, dst: calls.append(prompt))
     assert out is None and calls == []
 
 
-def test_image_is_made_once_per_lyrics(tmp_path):
+def test_three_different_objects_each_drawn_fresh_for_every_job(tmp_path):
+    """User, 13 Dec: each image draft gets a different object, and every job draws new images (no cache)."""
     made = []
 
     def generate(prompt, dst):
         made.append(prompt)
-        dst.write_bytes(b"\x89PNG fake")
+        dst.write_bytes(prompt.encode()[:40])
         return dst
-
 
     for job in ("j1", "j2"):
         res = sym.make_symbol(FakeLlm([answer()]), LYRICS, tmp_path / job, tmp_path / job / "debug",
-                              generate=generate, cache_dir=tmp_path / "cache")
-        assert res is not None and (tmp_path / job / "symbol.png").read_bytes() == b"\x89PNG fake"
-        assert (tmp_path / job / "artwork.png").is_file() and res["artwork"] == "artwork.png"
+                              generate=generate)
+        assert res is not None and res["artwork"] == "artwork.png"
+        files = [x["file"] for x in res["symbols"]]
+        assert files == ["symbol.png", "symbol-2.png", "symbol-3.png"]
+        assert all((tmp_path / job / f).is_file() for f in files) and (tmp_path / job / "artwork.png").is_file()
+        assert [x["symbol"] for x in res["symbols"]] == ["a cracked phone case holding a faded photo",
+                                                         "an oversized grey sweatshirt", "a single fading photograph"]
         meta = json.loads((tmp_path / job / "analysis" / "symbol.json").read_text(encoding="utf-8"))
-        assert meta["symbol"].startswith("a cracked phone case") and meta["mapping"]
-    assert len(made) == 2  # the scene and the CD artwork, once per lyrics
+        assert len(meta["symbols"]) == 3 and meta["symbol"].startswith("a cracked phone case")
+    assert len(made) == 8  # 3 scenes + the CD artwork, again for the second job
+
+
+def test_a_failed_alternative_leaves_the_others(tmp_path):
+    def generate(prompt, dst):
+        if "sweatshirt" in prompt:
+            raise RuntimeError("quota")
+        dst.write_bytes(b"png")
+        return dst
+
+    res = sym.make_symbol(FakeLlm([answer()]), LYRICS, tmp_path / "j", tmp_path / "d", generate=generate)
+    assert [x["symbol"] for x in res["symbols"]] == ["a cracked phone case holding a faded photo",
+                                                     "a single fading photograph"]
+
+
+def test_alternatives_must_be_different_allowed_objects(tmp_path):
+    same = [{**ALTS[0], "symbol": "a cracked phone case holding a faded photo"}, ALTS[1]]
+    llm = FakeLlm([answer(alternatives=same), answer()])
+    assert len(sym.choose_symbol(llm, LYRICS, tmp_path).alternatives) == 2 and len(llm.prompts) == 2
+    bad = [{**ALTS[0], "symbol": "an origami crane"}, ALTS[1]]
+    llm = FakeLlm([answer(alternatives=bad), answer()])
+    assert sym.choose_symbol(llm, LYRICS, tmp_path).alternatives[0].symbol == "an oversized grey sweatshirt"
 
 
 def test_a_failed_image_means_no_symbol_not_a_failed_job(tmp_path):
     def generate(prompt, dst):
         raise RuntimeError("quota")
 
-    assert sym.make_symbol(FakeLlm([answer()]), LYRICS, tmp_path / "j", tmp_path / "d", generate=generate,
-                           cache_dir=tmp_path / "cache") is None
+    assert sym.make_symbol(FakeLlm([answer()]), LYRICS, tmp_path / "j", tmp_path / "d", generate=generate) is None
 
 
 def test_the_scene_prompt_enforces_the_16_9_layout_and_a_lit_not_creepy_object(tmp_path):
@@ -72,9 +103,8 @@ def test_the_scene_prompt_enforces_the_16_9_layout_and_a_lit_not_creepy_object(t
         dst.write_bytes(b"png")
         return dst
 
-    sym.make_symbol(FakeLlm([answer()]), LYRICS, tmp_path / "j", tmp_path / "d", generate=generate,
-                    cache_dir=tmp_path / "cache")
-    scene, artwork = prompts
+    sym.make_symbol(FakeLlm([answer()]), LYRICS, tmp_path / "j", tmp_path / "d", generate=generate)
+    scene, artwork = prompts[0], prompts[-1]
     assert "16:9" in scene and "right" in scene and "left" in scene
     assert "clearly lit" in scene and "creepy" in scene  # 'not creepy' (user feedback on the dark rose)
     assert "16:9" in artwork and "no text" in artwork.lower()
@@ -118,8 +148,7 @@ def test_the_scene_prompt_asks_for_one_single_object_not_a_container_of_items(tm
         dst.write_bytes(b"png")
         return dst
 
-    sym.make_symbol(FakeLlm([answer()]), LYRICS, tmp_path / "j", tmp_path / "d", generate=generate,
-                    cache_dir=tmp_path / "cache")
+    sym.make_symbol(FakeLlm([answer()]), LYRICS, tmp_path / "j", tmp_path / "d", generate=generate)
     assert "one single" in prompts[0].lower() and "container" in prompts[0].lower()
 
 

@@ -491,12 +491,18 @@ def _run(job: jobs.Job, s: Services) -> None:
         jobs.log(job, f"Plan {i + 1}: {p.style}, {p.part.replace('_', ' + ')} at {_mmss(p.start)}, {p.length:.0f}s")
     jobs.set_step(job, "plan", "done")
 
-    # ---- no footage: one lyric-derived symbol for every visualizer draft ----
+    # ---- no footage: lyric-derived symbols, a different object for each image draft (user, 13 Dec) ----
     symbol_meta = None
     if generated and s.make_symbol is not None:
         symbol_meta = s.make_symbol(s.llm, lyrics_text, out, debug)
         if symbol_meta:
-            jobs.log(job, f"Chosen symbol: {symbol_meta['symbol'].rstrip('.')}. {symbol_meta.get('mapping', '')}".strip())
+            many = symbol_meta.get("symbols") or []
+            if len(many) > 1:
+                jobs.log(job, "Chosen symbols: " + "; ".join(x["symbol"].rstrip(".") for x in many))
+            else:
+                jobs.log(job, f"Chosen symbol: {symbol_meta['symbol'].rstrip('.')}. "
+                              f"{symbol_meta.get('mapping', '')}".strip())
+    image_drafts = 0  # image drafts so far: each takes the next object
 
     # ---- build, render, judge each clip ----
     job.status = "rendering"
@@ -544,6 +550,12 @@ def _run(job: jobs.Job, s: Services) -> None:
                 project.visual.symbol = "symbol.png"
                 project.visual.artwork = symbol_meta.get("artwork")
                 project.visual.accent = symbol_meta.get("accent")
+                many = symbol_meta.get("symbols") or []
+                if many and project.visual.object != "cd":
+                    pick = many[image_drafts % len(many)]
+                    image_drafts += 1
+                    project.visual.symbol = pick["file"]
+                    project.visual.accent = pick.get("accent", project.visual.accent)
             clip.width, clip.height = project.width, project.height
             cdir = out / cid
             cdir.mkdir(parents=True, exist_ok=True)

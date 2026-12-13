@@ -22,6 +22,8 @@ Write `image_prompt` for an image model: a widescreen scene of the object. Ask f
 - something appealing and gentle: nothing creepy, decaying, burnt, dead, bloody or unsettling;
 - no harsh outlines, no neon edges, no extra props, no text and no clutter.
 
+Then choose two alternatives: two more objects, each following every rule above, each clearly different from the main object and from each other (not the same object in another state, colour or angle). Each image draft of the visualizer shows one of the three, so each must stand on its own for this song. Give each its own `mapping` and `image_prompt` (same rules as above).
+
 Write `artwork_prompt` for an image model: the cover artwork of this song (as on a CD), drawn from the same theme.
 - An evocative, tasteful picture, not a photo of the object above repeated.
 - Warm, appealing and well lit; nothing creepy or unsettling.
@@ -31,4 +33,4 @@ Lyrics:
 $lyrics
 
 Answer with JSON only:
-{"theme": "...", "conflict": "...", "symbol": "<the object>", "mapping": "<one sentence: how the object maps to the lyric themes>", "image_prompt": "...", "artwork_prompt": "..."}
+{"theme": "...", "conflict": "...", "symbol": "<the best object>", "mapping": "<one sentence: how the object maps to the lyric themes>", "image_prompt": "...", "artwork_prompt": "...", "alternatives": [{"symbol": "<a second, different object>", "mapping": "...", "image_prompt": "..."}, {"symbol": "<a third, different object>", "mapping": "...", "image_prompt": "..."}]}
