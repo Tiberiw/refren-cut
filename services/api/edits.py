@@ -12,9 +12,10 @@ from typing import Any, Callable
 
 import config
 import jobs
-from models import (ClipPlan, ClipView, Moment, PlanSet, Project, Shot, SongAnalysis, Style, WordTiming)
+from models import (ClipPlan, ClipView, Moment, PackId, PlanSet, Project, Shot, SongAnalysis, Style, WordTiming)
 
 STYLES: tuple[Style, ...] = ("calm", "normal", "hype")
+PACK_IDS: tuple[PackId, ...] = ("punch", "flash", "cinematic", "minimal")
 
 
 class EditError(ValueError):
@@ -114,14 +115,14 @@ def _prefer_tags(ctx: Context, clip_id: str) -> list[str]:
 # ---------- rebuild actions (return a new, unsaved Project) ----------
 
 def _rebuild(s: Any, ctx: Context, p: Project, *, start: float | None = None, length: float | None = None,
-             style: Style | None = None, part: str | None = None) -> Project:
+             style: Style | None = None, part: str | None = None, pack: PackId | None = None) -> Project:
     plan = ClipPlan(why="editor", part=part or p.part, start=p.song_start if start is None else start,
                     length=p.length if length is None else length, style=style or p.style,
                     prefer_tags=_prefer_tags(ctx, p.clip_id), reason=p.meta.reason,
                     tiktok_caption=p.meta.tiktok_caption)
     new = s.build_project(job_id=p.job_id, clip_id=p.clip_id, plan=plan, song=ctx.song, words=ctx.words,
                           shots=ctx.shots, footage_durations=ctx.footage_durations, vocal_peaks=ctx.vocal_peaks,
-                          caption_style=p.caption_style, pack=p.pack, look=p.look, seed=p.seed,
+                          caption_style=p.caption_style, pack=pack or p.pack, look=p.look, seed=p.seed,
                           ai_pick=p.meta.ai_pick)
     # Keep what the user chose that a rebuild doesn't decide: grade, effect switches, fades, crops, card info.
     new.version = p.version
@@ -155,6 +156,27 @@ def set_style(s: Any, ctx: Context, p: Project, style: str) -> Project:
     return _rebuild(s, ctx, p, style=style)  # type: ignore[arg-type]
 
 
+def set_pack(s: Any, ctx: Context, p: Project, pack: str) -> Project:
+    """Another effect pack: transitions and effects follow it; the colour look stays (it has its own control)."""
+    if pack not in PACK_IDS:
+        raise EditError(f"Unknown pack {pack!r}; use punch, flash, cinematic or minimal")
+    return _rebuild(s, ctx, p, pack=pack)  # type: ignore[arg-type]
+
+
+def restore(job_id: str, clip_id: str, version: Any) -> Project:
+    """The content of project.v<version>.json, numbered as the current version (Save/undo puts it on top)."""
+    try:
+        n = int(version)
+    except (TypeError, ValueError):
+        raise EditError("restore needs a version number") from None
+    path = clip_dir(job_id, clip_id) / f"project.v{n}.json"
+    if n < 0 or not path.is_file():
+        raise FileNotFoundError(f"Clip {clip_id} has no version {n}")
+    old = Project.model_validate_json(path.read_text(encoding="utf-8"))
+    old.version = load_project(job_id, clip_id).version
+    return old
+
+
 def reset(job_id: str, clip_id: str) -> Project:
     """The AI's original (v0), numbered as the current version so the next Save goes on top."""
     cdir = clip_dir(job_id, clip_id)
@@ -176,6 +198,8 @@ def run_action(s: Any, job_id: str, clip_id: str, name: str, value: Any) -> Proj
         return move_moment(s, ctx, p, number) if name == "move_moment" else set_length(s, ctx, p, number)
     if name == "set_style":
         return set_style(s, ctx, p, str(value))
+    if name == "set_pack":
+        return set_pack(s, ctx, p, str(value))
     raise KeyError(name)
 
 

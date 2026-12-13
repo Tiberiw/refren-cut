@@ -196,10 +196,12 @@ def save_project(job_id: str, clip_id: str, project: Project) -> Project:
 
 @app.post("/jobs/{job_id}/clips/{clip_id}/actions/{name}", response_model=Project)
 def clip_action(job_id: str, clip_id: str, name: str, body: ActionBody) -> Project:
-    _job_clip(job_id, clip_id)
-    if name not in ("move_moment", "set_length", "set_style", "reset"):
+    job = _job_clip(job_id, clip_id)
+    if name not in ("move_moment", "set_length", "set_style", "set_pack", "reset", "restore"):
         raise _bad(f"Unknown action {name}", 404)
     try:
+        if name == "restore":  # undo from the chat: the old version, saved on top and re-rendered
+            return edits.save(edit_services(), job, clip_id, edits.restore(job_id, clip_id, body.value))
         return edits.run_action(edit_services(), job_id, clip_id, name, body.value)
     except edits.EditError as e:
         raise _bad(str(e), 422) from None

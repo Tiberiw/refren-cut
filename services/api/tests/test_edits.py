@@ -220,6 +220,37 @@ def test_reset_returns_v0(setup):
     assert r["version"] == 1  # content of v0, saved on top of the current version when the user saves
 
 
+def test_set_pack_rebuilds_with_the_new_pack_and_keeps_look(setup):
+    c, fake = setup["client"], setup["fake"]
+    r = c.post("/jobs/fixture/clips/c1/actions/set_pack", json={"value": "cinematic"})
+    assert r.status_code == 200, r.text
+    assert fake.built[-1]["pack"] == "cinematic"
+    assert r.json()["pack"] == "cinematic" and r.json()["look"] == "punchy"
+    assert c.post("/jobs/fixture/clips/c1/actions/set_pack", json={"value": "disco"}).status_code == 422
+
+
+def test_restore_saves_an_old_version_as_a_new_one(setup):
+    c, out = setup["client"], setup["out"]
+    p = get_project(c)
+    p["shots"][0]["crop_x"] = 0.2
+    c.put("/jobs/fixture/clips/c1/project", json=p)            # v1
+    p = get_project(c)
+    p["shots"][0]["crop_x"] = 0.9
+    c.put("/jobs/fixture/clips/c1/project", json=p)            # v2
+    r = c.post("/jobs/fixture/clips/c1/actions/restore", json={"value": 1})
+    assert r.status_code == 200, r.text
+    assert r.json()["version"] == 3 and r.json()["shots"][0]["crop_x"] == 0.2
+    assert json.loads((out / "c1" / "project.json").read_text(encoding="utf-8"))["version"] == 3
+    edits.wait_idle()
+    assert ("c1", 3) in setup["fake"].rendered
+
+
+def test_restore_missing_version_is_409_and_bad_value_422(setup):
+    c = setup["client"]
+    assert c.post("/jobs/fixture/clips/c1/actions/restore", json={"value": 7}).status_code == 409
+    assert c.post("/jobs/fixture/clips/c1/actions/restore", json={"value": "x"}).status_code == 422
+
+
 # ---------- variants ----------
 
 def test_variant_differs_in_pack_look_and_moment_and_sits_after_original(setup):
