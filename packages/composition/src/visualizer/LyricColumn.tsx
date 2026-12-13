@@ -1,13 +1,16 @@
 // The 16:9 lyric column (tasks/visualizer.md): blocks of short stacked lines in the left zone (8-58%),
 // revealed word by word and fragment by fragment, anchored (unrevealed text is laid out but invisible, so
-// nothing reflows), held briefly, then cleared with a fast sideways wipe. Ad-libs: small, faint, bottom-centre.
+// nothing reflows), held briefly, then cleared with the directional phrase sweep (tasks/cinema-finishing.md §3.1).
+// Ad-libs: small, faint, bottom-centre.
 import React, { useMemo } from "react";
 import { useVideoConfig } from "remotion";
 import { fontEntry } from "../fonts";
 import type { Project } from "../types";
 import { accentColor, fitSize } from "./fit";
 import { blockState, buildBlocks } from "./reveal";
-import { accentIndex, exitSweep, fragmentAlpha, fragmentStarts, TRAVEL } from "./glass";
+import { accentIndex, fragmentAlpha, fragmentStarts, TRAVEL } from "./glass";
+import { type CinemaFinishingConfig, FINISHING } from "./effects/cinemaFinishing/finishingConfig";
+import { PhraseSweepWrapper } from "./effects/cinemaFinishing/PhraseSweepWrapper";
 import type { StylePreset } from "./styles";
 
 const COLUMN_SCALE = 1.0; // calmer than the 9:16 lyrics: the lyrics lead, they don't shout
@@ -17,8 +20,9 @@ const ADLIB_SCALE = 0.5;
 export interface AccentLook { font: string; color: string; glow: string | null; scale: number }
 
 export const LyricColumn: React.FC<{ project: Project; style: StylePreset; t: number; pulse: number;
-                                     accent?: AccentLook; tracking?: string }> = (
-  { project, style, t, pulse, accent, tracking },
+                                     accent?: AccentLook; tracking?: string;
+                                     sweep?: CinemaFinishingConfig["phraseSweep"]; haloShadow?: string }> = (
+  { project, style, t, pulse, accent, tracking, sweep = FINISHING.editorial.phraseSweep, haloShadow },
 ) => {
   const { width, height } = useVideoConfig();
   const blocks = useMemo(() => buildBlocks(project.captions), [project.captions]);
@@ -38,29 +42,22 @@ export const LyricColumn: React.FC<{ project: Project; style: StylePreset; t: nu
         const base = b.adlib
           ? fontEntry(style.font).size * k * ADLIB_SCALE
           : fitSize(fontEntry(style.font).size * k * style.size * COLUMN_SCALE, all.map((w) => w.w), zoneW);
-        const sweep = exitSweep(st.wipe); // ~250 ms ease-in sweep to the left with horizontal blur
         const box: React.CSSProperties = b.adlib
           ? { position: "absolute", left: 0.2 * width, width: 0.6 * width, top: 0.8 * height, textAlign: "center",
               transform: "translateY(-50%)" }
           : { position: "absolute", left: zone.x * width, width: zoneW, top: zone.y * height, textAlign: "left",
               transform: "translateY(-50%)" };
         return (
-          <div key={i} style={{
+          <PhraseSweepWrapper key={i} id={`sweep-${project.seed}-${i}`} wipe={st.wipe} config={sweep} k={k} style={{
             ...box,
-            transform: `${box.transform} translateX(${sweep.dxPx * k}px)`,
-            filter: sweep.blurPx > 0 ? `url(#hblur-${i})` : undefined,
-            opacity: sweep.opacity * (b.adlib ? 0.55 : 1),
+            opacity: b.adlib ? 0.55 : 1,
             letterSpacing: tracking,
             fontFamily: `"${style.font}"`, fontSize: base, lineHeight: 1.12,
             textTransform: style.caps && !b.adlib ? "uppercase" : "lowercase",
             color: style.sung,
-            textShadow: `0 0 ${18 * k}px rgba(255,255,255,${0.18 + 0.1 * pulse})`,
+            // the halation pass (core + wide glow) replaces this flat glow where it runs
+            textShadow: haloShadow ?? `0 0 ${18 * k}px rgba(255,255,255,${0.18 + 0.1 * pulse})`,
           }}>
-            {sweep.blurPx > 0 ? (
-              <svg width="0" height="0" style={{ position: "absolute" }}>
-                <filter id={`hblur-${i}`}><feGaussianBlur stdDeviation={`${sweep.blurPx * k} 0`} /></filter>
-              </svg>
-            ) : null}
             {b.lines.map((line, li) => (
               <div key={li} style={{ whiteSpace: "nowrap" }}>
                 {line.map((w, j) => {
@@ -93,7 +90,7 @@ export const LyricColumn: React.FC<{ project: Project; style: StylePreset; t: nu
                 })}
               </div>
             ))}
-          </div>
+          </PhraseSweepWrapper>
         );
       })}
     </>

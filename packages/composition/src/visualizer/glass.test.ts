@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { accentIndex, ambientMotion, bokeh, downbeatGlow, dust, exitSweep, fragmentAlpha, FADE_IN_S, fragmentStarts,
+import { accentIndex, ambientMotion, bokeh, downbeatGlow, dust, fragmentAlpha, FADE_IN_S, fragmentStarts,
          scratches, TRAVEL } from "./glass";
 
 describe("fast fade-in with a small travel", () => {
@@ -51,16 +51,7 @@ describe("texture instead of rain: grain, scratches, dust, bokeh at 10-20% opaci
   });
 });
 
-describe("phrase exit and accent", () => {
-  it("exits with a ~250 ms ease-in sweep: about -40 px, fading out", () => {
-    expect(exitSweep(0)).toEqual({ dxPx: 0, opacity: 1, blurPx: 0 });
-    const mid = exitSweep(0.5), end = exitSweep(1);
-    expect(mid.dxPx).toBeLessThan(0);
-    expect(Math.abs(mid.dxPx)).toBeLessThan(20); // ease-in: slow start
-    expect(end.dxPx).toBeCloseTo(-40);
-    expect(end.opacity).toBe(0);
-    expect(end.blurPx).toBeGreaterThan(0);
-  });
+describe("accent", () => {
   it("accents at most one word per phrase", () => {
     expect(accentIndex(["poți", "să", "mă", "ștergi", "din", "trecut"])).toBe(3);
     expect(accentIndex(["și", "eu", "de", "la"])).toBe(-1);

@@ -205,16 +205,25 @@ src/visualizer/effects/cinemaFinishing/
 
 ## Implementation notes (Claude, 13 Dec)
 
-- **The SVG/CSS path, not WebGL.** The lyrics and the object are live DOM. A WebGL pass can't sample them without rasterising the page every frame, so every pass is an SVG filter primitive on the DOM. This is the spec's DOM fallback, kept to the same maths:
-  - **halation:** a luminance smoothstep table, the source × the mask, 4 px and 22 px Gaussian blurs, tinted and added;
-  - **grain:** per-frame `feTurbulence` (seed = frame) shaped by `0.25 + 0.75·4L(1−L)`, added and subtracted with `feComposite arithmetic`;
-  - **vignette:** a radial-gradient overlay, its stops sampled from the same smoothstep.
+- **No WebGL, and no full-frame SVG filter chains.** The lyrics and the object are live DOM, which a WebGL pass can't sample. A first version ran halation and grain as one SVG filter (smoothstep table, blurs, `feComposite arithmetic`). It cost about 1.8 s a frame on the CPU: 411 s for an 8 s clip, against 43 s without it. So each pass now runs where it is cheap, with the same maths:
+  - **Halation on the lyrics:** for off-white text on the dark scene, the luma mask is the text itself. The spec's 4 px core (pale silver, 0.18) and 22 px wide glow (tint, 0.08) are two text glows.
+  - **Halation on the object:** the object is a still image. Its highlights (smoothstep(0.72, 0.92, luma) × colour, core plus wide blur, tinted) are baked once in TS at quarter resolution and laid over it additively.
+  - **Breathing:** both halation layers breathe ±10% with the vocals.
+  - **Grain:** a hash13 noise tile at a new offset every frame, as two blend layers. Overlay at the full intensity carries the midtone weight: it is zero at pure black and white, peaks in the middle, and approximates the bell curve. A normal layer at 25% of the intensity is the floor that dithers the dark gradient.
+  - **Vignette:** a radial-gradient overlay, its stops sampled from 1 − s·smoothstep(0.65, 1.35, d).
+  - **Phrase sweep:** an SVG blur plus a chromatic split on the exiting block only (the spec's DOM fallback).
   The `.glsl` reference shaders are not added, because nothing would run them.
 - **Preset mapping onto the generated-visualizer tree:**
   - rain draft: Style A;
-  - CD draft: Style D;
+  - CD draft: Style D (no baked object glow on the CD case);
   - otherwise: Editorial.
 - **The halation tint** is the draft's neon when its accent is neon. On off-white drafts it is always the editorial silver, because those drafts are "no colour".
-- **Vocal RMS** isn't in `project.json`. The bloom breathes on the smoothed sung-word envelope from the captions instead, which is the same signal ElevenLabs timed. Max ±10%.
+- **Vocal RMS** isn't in `project.json`, so the bloom breathes on the smoothed sung-word envelope from the captions instead.
 - **Exit duration:** the existing block wipe, 0.25 s (7.5 frames, inside 6–9).
-- **The fBm drift** is a faint, slow, masked fractal-noise haze in the object zone.
+- **The fBm drift** is a baked fBm haze, faint (8%) and slow (2.5 px/s), masked to the object zone.
+- **Verified (8 s renders):**
+  - rain draft 44 s and dry draft 11 s, the same as without finishing;
+  - two renders of the rain draft are bit-identical (frame md5 over 240 frames);
+  - the stretched dark gradient shows grain instead of contour steps;
+  - phrase exits clear in about 6 frames with horizontal blur;
+  - the serif and `ă` stay crisp.

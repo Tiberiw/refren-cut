@@ -77,12 +77,6 @@ export function scratches(seed: number, frame: number): Scratch[] {
   return Array.from({ length: n }, () => ({ x: r(), a: 0.1 + r() * 0.1, w: 1 + r() }));
 }
 
-/** The phrase exit (tasks/visualizer.md): ~250 ms, ease-in, about -40 px with horizontal blur and a fade. */
-export function exitSweep(wipe: number): { dxPx: number; opacity: number; blurPx: number } {
-  if (wipe <= 0) return { dxPx: 0, opacity: 1, blurPx: 0 };
-  const e = Math.min(1, wipe) ** 2;
-  return { dxPx: -40 * e, opacity: 1 - Math.min(1, wipe), blurPx: 14 * e };
-}
 
 /** At most one emotional peak word per phrase: the index of its accented word, or -1. */
 export function accentIndex(words: string[]): number {
