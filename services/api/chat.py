@@ -153,7 +153,18 @@ def _run(llm: Llm, s: Any, job: jobs.Job, req: ChatRequest) -> ChatResponse:
                                                                for o in ops]))
             continue
         results.append(_apply_to_clip(s, job, ctx, cid, ops, names))
-    return ChatResponse(reply=ans.reply, results=results)
+    return ChatResponse(reply=_honest(ans.reply, results), results=results)
+
+
+def _honest(reply: str, results: list[ChatClipResult]) -> str:
+    """The model writes its reply before code applies the ops: never let it claim a change that failed."""
+    failed = [f.split(": ", 1)[-1] for r in results for f in r.failed]
+    if not failed:
+        return reply
+    if not any(r.applied for r in results):
+        reasons = "; ".join(dict.fromkeys(failed))
+        return f"Sorry, I couldn't make that change: {reasons}."
+    return f"{reply} (Some of it couldn't be applied: see below.)"
 
 
 def _apply_to_clip(s: Any, job: jobs.Job, ctx: edits.Context, cid: str, ops: list[ChatOp],

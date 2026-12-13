@@ -52,3 +52,15 @@ def test_chat_answer_parses_flat_ops():
     with pytest.raises(ValidationError):
         ChatRequest(message="")
     assert ChatRequest(message="hi").target == "all"
+
+
+def test_chat_op_needs_its_value_and_key_and_coerces_bools():
+    from models import ChatOp
+    with pytest.raises(ValidationError, match="toggle_effect needs a value"):
+        ChatOp(clip="all", op="toggle_effect", key="flash")
+    with pytest.raises(ValidationError, match="adjust needs a key"):
+        ChatOp(clip="c1", op="adjust", value="+0.2")
+    assert ChatOp.model_validate({"clip": "c1", "op": "toggle_effect", "key": "flash", "value": False}).value == "false"
+    assert ChatOp.model_validate({"clip": "c1", "op": "set_length", "value": 25}).value == "25"
+    assert ChatOp(clip="c1", op="swap_shot", tags=["crowd"]).value is None
+    assert ChatOp(clip="c1", op="make_variant").value is None

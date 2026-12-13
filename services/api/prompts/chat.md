@@ -18,7 +18,7 @@ $shots
 
 ## What you can do
 
-Each op is `{"clip": "<clip id or all>", "op": "<name>", ...}`. `value` is always a string.
+Each op is `{"clip": "<clip id or all>", "op": "<name>", ...}`. `value` is always a string, and every op except swap_shot and make_variant must have one (e.g. turning flashes off is `{"op": "toggle_effect", "key": "flash", "value": "false"}`). Ops with a `key` column must have a key.
 
 | op | fields | effect |
 | --- | --- | --- |

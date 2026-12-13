@@ -34,6 +34,12 @@ def load_prompt(name: str, **vars) -> str:
     return string.Template(text).substitute(**{k: str(v) for k, v in vars.items()})
 
 
+def _describe(e: ValidationError) -> str:
+    """What was wrong, for the retry note: field path and message of the first few errors."""
+    parts = [f"{'.'.join(str(x) for x in err['loc']) or 'answer'}: {err['msg']}" for err in e.errors()[:3]]
+    return "; ".join(parts) or "invalid JSON"
+
+
 def _strip_fences(raw: str) -> str:
     m = re.search(r"```(?:json)?\s*(.*?)```", raw, re.DOTALL)
     return m.group(1) if m else raw
@@ -63,7 +69,7 @@ class JsonLlm:
                 try:
                     return schema.model_validate_json(_strip_fences(raw))
                 except ValidationError as e:
-                    error = str(e).splitlines()[0] if str(e) else "invalid JSON"
+                    error = _describe(e)
             current = prompt + RETRY_NOTE.format(error=error)
         raise LlmError(f"{tag}: no valid answer after a retry ({error})")
 

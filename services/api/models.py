@@ -327,8 +327,14 @@ ChatOpName = Literal["move_moment", "set_length", "set_style", "set_pack", "set_
                      "make_variant"]
 
 
+_OP_NEEDS_VALUE = {"move_moment", "set_length", "set_style", "set_pack", "set_look", "adjust", "toggle_effect",
+                   "set_fade", "set_transition", "set_caption_style", "set_tiktok_caption"}
+_OP_NEEDS_KEY = {"adjust", "toggle_effect", "set_fade", "set_caption_style"}
+
+
 class ChatOp(BaseModel):
-    """One edit the chat asks for. `value` is always text (Gemini schemas handle one type best); code parses it."""
+    """One edit the chat asks for. `value` is always text (Gemini schemas handle one type best); code parses it.
+    A missing value/key fails validation, so llm.generate_json retries with the reason."""
     clip: str                       # a clip id, or "all" (every clip of the message's target)
     op: ChatOpName
     value: str | None = None
@@ -337,6 +343,21 @@ class ChatOp(BaseModel):
     tags: list[str] = []
     avoid_tags: list[str] = []
     count: int | None = None
+
+    @field_validator("value", mode="before")
+    @classmethod
+    def _text(cls, v: object) -> object:
+        if isinstance(v, bool):
+            return "true" if v else "false"
+        return str(v) if isinstance(v, (int, float)) else v
+
+    @model_validator(mode="after")
+    def _complete(self) -> "ChatOp":
+        if self.op in _OP_NEEDS_VALUE and (self.value is None or not str(self.value).strip()):
+            raise ValueError(f"{self.op} needs a value")
+        if self.op in _OP_NEEDS_KEY and not self.key:
+            raise ValueError(f"{self.op} needs a key")
+        return self
 
 
 class ChatAnswer(BaseModel):

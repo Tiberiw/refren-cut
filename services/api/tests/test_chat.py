@@ -122,3 +122,22 @@ def test_chat_prompt_contains_clips_shots_moments_history_and_message(setup, mon
     assert "0:03.2" in prompt
     assert "user: hi" in prompt and "ai: hello" in prompt
     assert "$" not in prompt.replace("$var", "")
+
+
+def test_chat_reply_never_claims_a_change_that_failed(setup, monkeypatch):
+    use_llm(monkeypatch, [answer("I've switched #1 to the neon look.", [{"clip": "c1", "op": "set_look", "value": "neon"}])])
+    reply = send(setup["client"], target="c1").json()["reply"]
+    assert "neon look" not in reply and "couldn't" in reply and "unknown look" in reply
+    use_llm(monkeypatch, [answer("Done: warm look and neon captions.", [{"clip": "c1", "op": "set_look", "value": "warm"},
+                                                                       {"clip": "c1", "op": "set_look", "value": "neon"}])])
+    reply = send(setup["client"], target="c1").json()["reply"]
+    assert reply.startswith("Done: warm look") and "couldn't be applied" in reply
+
+
+def test_chat_missing_value_is_retried_with_the_error(setup, monkeypatch):
+    bad = answer("No flashes.", [{"clip": "all", "op": "toggle_effect", "key": "flash"}])
+    good = answer("No flashes.", [{"clip": "all", "op": "toggle_effect", "key": "flash", "value": "false"}])
+    llm = use_llm(monkeypatch, [bad, good])
+    body = send(setup["client"], "no flashes").json()
+    assert "toggle_effect needs a value" in llm.prompts[1]
+    assert all(r["applied"] == ["flash off"] for r in body["results"])
