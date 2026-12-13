@@ -11,7 +11,19 @@ type Props = {
   onChanged?: () => void; // a clip changed: refresh the job now instead of at the next poll
 };
 
-type Message = ChatTurn & { results?: ChatClipResult[]; error?: boolean };
+type Message = ChatTurn & { results?: ChatClipResult[]; error?: boolean; undone?: string[] };
+type Threads = Record<string, Message[]>; // target ("all" or a clip id) → its own conversation
+
+const storeKey = (jobId: string) => `refrencut:chat:${jobId}`;
+
+function loadThreads(jobId: string): Threads {
+  try {
+    const raw = typeof localStorage === "undefined" ? null : localStorage.getItem(storeKey(jobId));
+    return raw ? (JSON.parse(raw) as Threads) : {};
+  } catch {
+    return {}; // a broken entry is just an empty chat
+  }
+}
 
 function fmtT(t: number): string {
   const s = Math.floor(t * 10) / 10;
@@ -26,12 +38,13 @@ function useLabels(job: JobView): { id: string; label: string }[] {
   }), [job]);
 }
 
-function Result({ r, label, jobId, onChanged }: { r: ChatClipResult; label: string; jobId: string; onChanged?: () => void }) {
-  const [undone, setUndone] = useState(false);
+function Result({ r, label, jobId, undone, onUndone, onChanged }: {
+  r: ChatClipResult; label: string; jobId: string; undone: boolean; onUndone: () => void; onChanged?: () => void;
+}) {
   const canUndo = r.version !== null && r.previous_version !== null;
   async function undo() {
     if (undone || !canUndo) return;
-    setUndone(true);
+    onUndone();
     await restoreVersion(jobId, r.clip_id, r.previous_version!);
     onChanged?.();
   }
@@ -62,7 +75,8 @@ export function ChatPanel({ job, pausedAt, onChanged }: Props) {
   const labels = useLabels(job);
   const labelOf = (id: string) => labels.find((l) => l.id === id)?.label ?? id;
   const [target, setTarget] = useState("all");
-  const [messages, setMessages] = useState<Message[]>([]);
+  const [threads, setThreads] = useState<Threads>(() => loadThreads(job.id));
+  const messages = threads[target] ?? [];
   const [text, setText] = useState("");
   const [waiting, setWaiting] = useState(false);
   const [dismissed, setDismissed] = useState<number | null>(null);
@@ -76,21 +90,42 @@ export function ChatPanel({ job, pausedAt, onChanged }: Props) {
     bottom.current?.scrollIntoView?.({ block: "end" });
   }, [messages, waiting]);
 
+  useEffect(() => {
+    try {
+      localStorage.setItem(storeKey(job.id), JSON.stringify(threads));
+    } catch {
+      // storage full or blocked: the chat still works for this visit
+    }
+  }, [job.id, threads]);
+
+  /** Append to one target's conversation (the reply goes where the question was asked, even after a switch). */
+  function push(to: string, m: Message) {
+    setThreads((t) => ({ ...t, [to]: [...(t[to] ?? []), m] }));
+  }
+
+  function markUndone(to: string, index: number, clipId: string) {
+    setThreads((t) => ({
+      ...t,
+      [to]: (t[to] ?? []).map((m, i) => (i === index ? { ...m, undone: [...(m.undone ?? []), clipId] } : m)),
+    }));
+  }
+
   async function send() {
     const message = text.trim();
     if (!message || waiting) return;
     const history: ChatTurn[] = messages.filter((m) => !m.error).map(({ role, text }) => ({ role, text }));
     const body: ChatBody = { message, target, history };
     if (at !== null) body.at = at;
-    setMessages((ms) => [...ms, { role: "user", text: message }]);
+    const to = target;
+    push(to, { role: "user", text: message });
     setText("");
     setWaiting(true);
     try {
       const res = await sendChat(job.id, body);
-      setMessages((ms) => [...ms, { role: "ai", text: res.reply, results: res.results }]);
+      push(to, { role: "ai", text: res.reply, results: res.results });
       if (res.results.some((r) => r.applied.length)) onChanged?.();
     } catch (e) {
-      setMessages((ms) => [...ms, { role: "ai", text: e instanceof Error ? e.message : "Something went wrong.", error: true }]);
+      push(to, { role: "ai", text: e instanceof Error ? e.message : "Something went wrong.", error: true });
     } finally {
       setWaiting(false);
     }
@@ -123,7 +158,8 @@ export function ChatPanel({ job, pausedAt, onChanged }: Props) {
               {m.text}
             </p>
             {m.results?.map((r) => (
-              <Result key={r.clip_id} r={r} label={labelOf(r.clip_id)} jobId={job.id} onChanged={onChanged} />
+              <Result key={r.clip_id} r={r} label={labelOf(r.clip_id)} jobId={job.id} onChanged={onChanged}
+                      undone={m.undone?.includes(r.clip_id) ?? false} onUndone={() => markUndone(target, i, r.clip_id)} />
             ))}
           </div>
         ))}

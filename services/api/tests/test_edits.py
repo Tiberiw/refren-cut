@@ -160,6 +160,16 @@ def test_two_quick_saves_render_only_the_latest(setup):
     assert setup["job"].clips["c1"].video_url.endswith("?v=3")
 
 
+def test_a_saved_clip_is_marked_edited_with_its_version(setup):
+    c, job = setup["client"], setup["job"]
+    assert job.clips["c1"].edited is False and job.clips["c1"].version == 0
+    c.put("/jobs/fixture/clips/c1/project", json=get_project(c))
+    edits.wait_idle()
+    view = c.get("/jobs/fixture").json()["clips"]
+    c1 = next(x for x in view if x["clip_id"] == "c1")
+    assert c1["edited"] is True and c1["version"] == 1
+
+
 def test_saves_on_several_clips_render_one_at_a_time(setup):
     """The render service queues renders; each request may wait only so long (render.TIMEOUT), so re-renders
     go to it one by one instead of all waiting in its queue at once."""

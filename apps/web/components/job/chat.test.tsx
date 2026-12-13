@@ -43,6 +43,7 @@ function type(text: string) {
 }
 
 beforeEach(() => {
+  localStorage.clear();
   send.mockReset();
   restore.mockClear();
   send.mockResolvedValue(REPLY);
@@ -64,6 +65,29 @@ describe("ChatPanel", () => {
       err.mockRestore();
       proto.scrollIntoView = old;
     }
+  });
+
+  it("keeps a separate conversation per target", async () => {
+    render(<ChatPanel job={JOB} pausedAt={{}} />);
+    fireEvent.click(screen.getByRole("button", { name: "#1" }));
+    await act(async () => type("make it calmer"));
+    expect(screen.getByText("make it calmer")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "#2" }));
+    expect(screen.queryByText("make it calmer")).toBeNull();
+    await act(async () => type("no flashes"));
+    expect(send).toHaveBeenLastCalledWith("j", { message: "no flashes", target: "c1", history: [] });
+    fireEvent.click(screen.getByRole("button", { name: "#1" }));
+    expect(screen.getByText("make it calmer")).toBeTruthy();
+    expect(screen.queryByText("no flashes")).toBeNull();
+  });
+
+  it("remembers the conversations after a reload", async () => {
+    const { unmount } = render(<ChatPanel job={JOB} pausedAt={{}} />);
+    await act(async () => type("make it calmer"));
+    unmount();
+    render(<ChatPanel job={JOB} pausedAt={{}} />);
+    expect(screen.getByText("make it calmer")).toBeTruthy();
+    expect(screen.getByText(REPLY.reply)).toBeTruthy();
   });
 
   it("labels targets by rank and variants after their original", () => {

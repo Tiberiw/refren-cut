@@ -282,6 +282,8 @@ def save(s: Any, job: jobs.Job, clip_id: str, p: Project) -> Project:
     clip = job.clips.get(clip_id)
     if clip:
         clip.status = "updating"
+        clip.edited = True
+        clip.version = p.version
     RENDERER.submit(s, job, clip_id, p)
     return p
 

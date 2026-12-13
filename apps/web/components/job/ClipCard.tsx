@@ -4,6 +4,7 @@ import { useState } from "react";
 import { Card } from "@/components/ds/Card";
 import { type ClipView, downloadUrl } from "@/lib/api";
 import { PART_LABEL } from "@/lib/format";
+import { LivePreview } from "./LivePreview";
 
 type Props = {
   jobId: string;
@@ -30,11 +31,24 @@ function Badge({ clip, rank, originalRank }: Pick<Props, "clip" | "rank" | "orig
   );
 }
 
+/** A person changed this clip after the AI made it (in the editor or the chat). */
+function EditedPill({ clip }: { clip: ClipView }) {
+  if (!clip.edited) return null;
+  return (
+    <span className="rounded-full border-[1.5px] border-blue bg-surface px-2 py-0.5 text-[11px] font-semibold text-primary"
+          title={`Changed after the AI made it (version ${clip.version ?? "?"}). The score is the AI version's.`}>
+      Edited
+    </span>
+  );
+}
+
 /** One result: 9:16 player on void, rank + score, part + length, reason, TikTok caption, actions. */
 export function ClipCard({ jobId, clip, rank, originalRank, onEdit, onVariant, compact = false, onPausedAt }: Props) {
   const [hover, setHover] = useState(false);
   const [copied, setCopied] = useState(false);
   const ready = clip.status === "ready" || clip.status === "updating";
+  // an edit is saved at once, its MP4 takes a couple of minutes: meanwhile the card plays the edit live
+  const live = clip.status === "updating";
   const length = `${Math.round(clip.length)}s`;
 
   async function copy() {
@@ -53,7 +67,10 @@ export function ClipCard({ jobId, clip, rank, originalRank, onEdit, onVariant, c
       className="flex min-w-0 flex-col gap-3 p-3"
     >
       <div className="flex h-6 items-center justify-between">
-        <Badge clip={clip} rank={rank} originalRank={originalRank} />
+        <span className="flex items-center gap-2">
+          <Badge clip={clip} rank={rank} originalRank={originalRank} />
+          <EditedPill clip={clip} />
+        </span>
         {clip.trend ? (
           <span className="rounded-full border-[1.5px] border-purple bg-surface px-2 py-0.5 text-[11px] font-semibold text-primary"
                 title="Cut like this week's top TikToks in the genre: their pace and length, still on the beat">
@@ -66,7 +83,9 @@ export function ClipCard({ jobId, clip, rank, originalRank, onEdit, onVariant, c
       <div data-testid="clip-frame" style={{ aspectRatio: `${clip.width ?? 1080} / ${clip.height ?? 1920}` }}
            className={`relative mx-auto max-w-full overflow-hidden rounded-lg bg-void ${
         (clip.width ?? 1080) > (clip.height ?? 1920) ? "w-full" : compact ? "h-44" : "h-[min(52vh,460px)]"}`}>
-        {ready && clip.video_url ? (
+        {live ? (
+          <LivePreview jobId={jobId} clipId={clip.clip_id} version={clip.version ?? 0} onPausedAt={onPausedAt} />
+        ) : ready && clip.video_url ? (
           <video src={clip.video_url} controls preload="metadata" playsInline className="h-full w-full object-contain"
                  onPause={(e) => onPausedAt?.(clip.clip_id, e.currentTarget.currentTime)}
                  onPlay={() => onPausedAt?.(clip.clip_id, null)} />
@@ -79,9 +98,6 @@ export function ClipCard({ jobId, clip, rank, originalRank, onEdit, onVariant, c
               </span>
             )}
           </div>
-        )}
-        {clip.status === "updating" && (
-          <div className="absolute inset-0 grid place-items-center bg-void/70 text-sm text-primary">Updating…</div>
         )}
       </div>
       <div className="text-xs text-muted">
@@ -105,8 +121,11 @@ export function ClipCard({ jobId, clip, rank, originalRank, onEdit, onVariant, c
           </div>
           <div className="flex flex-wrap gap-2">
             <button type="button" className={BTN} disabled={!ready} onClick={() => onEdit(clip.clip_id)}>Edit</button>
-            <a className={`${BTN} inline-flex items-center`} href={downloadUrl(jobId, clip.clip_id)}
-               aria-disabled={!ready}>Download</a>
+            <a className={`${BTN} inline-flex items-center ${ready && !live ? "" : "pointer-events-none text-muted"}`}
+               href={downloadUrl(jobId, clip.clip_id)} aria-disabled={!ready || live}
+               title={live ? "The MP4 of this edit is rendering; the card already plays it" : undefined}>
+              {live ? "Preparing MP4…" : "Download"}
+            </a>
             <button type="button" className={BTN} disabled={!ready} onClick={() => onVariant(clip.clip_id)}>
               Make another version
             </button>

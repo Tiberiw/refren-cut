@@ -35,6 +35,8 @@ export interface ClipView {
   trend_notes?: string[];
   width?: number; // the video's size: 1920x1080 for the generated visualizer
   height?: number;
+  edited?: boolean; // a person (editor or chat) changed it after the AI made it
+  version?: number; // its project.json version; while "updating" the MP4 is still being rendered
 }
 
 export interface TrendRule {

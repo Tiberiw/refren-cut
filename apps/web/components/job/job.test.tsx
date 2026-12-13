@@ -6,6 +6,12 @@ import { ClipCard } from "./ClipCard";
 import { JobScreen } from "./JobScreen";
 import { ResultsGrid } from "./ResultsGrid";
 
+// The live preview is the Remotion Player (no canvas/video decoding in jsdom): stand it in.
+vi.mock("./LivePreview", () => ({
+  LivePreview: ({ clipId, version }: { clipId: string; version: number }) =>
+    <div data-testid="live-preview">{`${clipId} v${version}`}</div>,
+}));
+
 function clip(id: string, over: Partial<ClipView> = {}): ClipView {
   return {
     clip_id: id, status: "ready", video_url: `http://api.test/files/j/${id}/clip.mp4?v=0`, part: "chorus",
@@ -64,9 +70,25 @@ describe("ClipCard", () => {
     expect(pill.className).toContain("text-void");
   });
 
-  it("shows Updating… over the player while re-rendering", () => {
-    render(<ClipCard jobId="j" clip={clip("c1", { status: "updating" })} rank={1} onEdit={noop} onVariant={noop} />);
-    expect(screen.getByText("Updating…")).toBeTruthy();
+  it("while the MP4 re-renders, plays the edit live instead of an Updating… cover", () => {
+    render(<ClipCard jobId="j" clip={clip("c1", { status: "updating", edited: true, version: 4 })} rank={1}
+                     onEdit={noop} onVariant={noop} />);
+    expect(screen.queryByText("Updating…")).toBeNull();
+    expect(screen.getByTestId("live-preview").textContent).toBe("c1 v4");
+    expect(document.querySelector("video")).toBeNull();
+    const dl = screen.getByText("Preparing MP4…");
+    expect(dl.getAttribute("aria-disabled")).toBe("true");
+    expect(screen.getByRole("button", { name: "Edit" }).hasAttribute("disabled")).toBe(false);
+  });
+
+  it("an edited clip says so; an untouched one doesn't", () => {
+    const { unmount } = render(<ClipCard jobId="j" clip={clip("c1", { edited: true, version: 2 })} rank={1}
+                                         onEdit={noop} onVariant={noop} />);
+    expect(screen.getByText("Edited")).toBeTruthy();
+    expect(screen.getByText("Download").getAttribute("aria-disabled")).toBe("false");
+    unmount();
+    render(<ClipCard jobId="j" clip={clip("c2")} rank={2} onEdit={noop} onVariant={noop} />);
+    expect(screen.queryByText("Edited")).toBeNull();
   });
 
   it("shows Rendering… and no player before the clip is ready", () => {

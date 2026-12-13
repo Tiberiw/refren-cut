@@ -452,6 +452,8 @@ class ClipView(BaseModel):
     trend_notes: list[str] = []
     width: int = 1080  # the video's size: 1920x1080 for the generated visualizer
     height: int = 1920
+    edited: bool = False  # a person (editor or chat) changed it after the AI made it
+    version: int = 0      # its project.json version (the MP4 may still be rendering it)
 
 
 class JobView(BaseModel):
