@@ -22,7 +22,9 @@ export function fragmentAlpha(t: number, at: number): number {
 
 /** Slow ambient motion only (tasks/visualizer.md): a 1.0 → 1.03 breath over ~9 s and a ±2 px vertical drift. */
 export function ambientMotion(t: number): { scale: number; dyPx: number } {
-  return { scale: 1.015 + 0.015 * Math.sin((2 * Math.PI * t) / 9), dyPx: 2 * Math.sin((2 * Math.PI * t) / 10 + 0.6) };
+  // tasks/visual-remediation-2.md: breathe 1.0 -> 1.035 and drift ±3 px on one 9 s sine cycle
+  const a = (2 * Math.PI * t) / 9;
+  return { scale: 1 + 0.0175 * (1 - Math.cos(a)), dyPx: 3 * Math.sin(a) };
 }
 
 const GLOW_S = 0.5;

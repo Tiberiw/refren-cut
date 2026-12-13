@@ -56,8 +56,10 @@ const Base: React.FC<{ project: Project; t: number; src: string | null; artwork:
   const halo = useBakedGlow(hal.enabled && v.object !== "cd" ? src : null,
                             `${hal.tintHex}-${hal.coreIntensity}-${hal.wideIntensity}`, GLOW_W, GLOW_H, process);
   const breathe = (1 + hal.rmsModulation * (2 * vocalEnergy(project.captions, t) - 1)) / 1.1;
-  // feather the image into the charcoal background, so no cut-out edge or rectangle shows
-  const feather = "radial-gradient(ellipse 46% 60% at 76% 48%, rgba(0,0,0,1) 55%, rgba(0,0,0,0) 100%)";
+  // tasks/visual-remediation-2.md: an elliptical mask round the object (the brief's 42% -> 78% stops, sized to the
+  // object zone of the full-frame image), the black point crushed, and `lighten` so any pixel darker than the
+  // backdrop never shows: no box, no seam, no dark hole, whatever the image model put behind the object
+  const feather = "radial-gradient(ellipse 41% 66% at 74% 48%, rgba(0,0,0,1) 42%, rgba(0,0,0,0) 78%)";
   return (
     <AbsoluteFill>
       {v.object === "cd" ? (
@@ -65,8 +67,8 @@ const Base: React.FC<{ project: Project; t: number; src: string | null; artwork:
           <ObjectLayer kind="case" t={t} artwork={artwork ?? src} />
         </AbsoluteFill>
       ) : src ? (
-        <AbsoluteFill style={{ transform: motion, maskImage: feather, WebkitMaskImage: feather,
-                               filter: `${v.object === "mono" ? "grayscale(1) " : ""}brightness(0.82) contrast(1.05)` }}>
+        <AbsoluteFill style={{ transform: motion, maskImage: feather, WebkitMaskImage: feather, mixBlendMode: "lighten",
+                               filter: `${v.object === "mono" ? "grayscale(1) " : ""}brightness(0.92) contrast(1.12)` }}>
           <Img src={src} onError={onBroken} style={{ width: "100%", height: "100%", objectFit: "cover" }} />
           {halo ? <img src={halo} alt="" style={{ position: "absolute", inset: 0, width: "100%", height: "100%",
                                                   mixBlendMode: "plus-lighter", opacity: breathe }} /> : null}
@@ -90,20 +92,29 @@ const Lyrics: React.FC<{ project: Project; t: number; finish: CinemaFinishingCon
   );
 };
 
-/** Stage 1's atmospheric drift: a faint, slow fBm haze (baked once), masked to the object zone (62-95%). */
+/** Atmospheric drift: a faint, slow fBm haze (baked once per seed), masked to one zone. Two passes: the object zone
+ *  (8%) and, behind the lyrics, a left-zone mist (6%) that gives the rain something to refract
+ *  (tasks/visual-remediation-2.md). */
 const HAZE_W = 640, HAZE_H = 270; // drawn at 3× over the frame; it travels at most ~125 px in a 50 s clip
-const Drift: React.FC<{ t: number; seed: number }> = ({ t, seed }) => {
-  const url = useBakedImage(`haze-${seed % 97}`, HAZE_W, HAZE_H, () => fbmBytes(HAZE_W, HAZE_H, seed % 97));
-  const mask = "radial-gradient(ellipse 22% 42% at 78% 48%, rgba(0,0,0,1), rgba(0,0,0,0) 100%)";
+const ZONES = [
+  { mask: "radial-gradient(ellipse 22% 42% at 78% 48%, rgba(0,0,0,1), rgba(0,0,0,0) 100%)", opacity: 0.08, speed: -2.5, salt: 0 },
+  { mask: "radial-gradient(ellipse 38% 55% at 30% 45%, rgba(0,0,0,1), rgba(0,0,0,0) 100%)", opacity: 0.06, speed: -1.8, salt: 41 },
+];
+const Haze: React.FC<{ t: number; seed: number; zone: (typeof ZONES)[number] }> = ({ t, seed, zone }) => {
+  const s = (seed + zone.salt) % 97;
+  const url = useBakedImage(`haze-${s}`, HAZE_W, HAZE_H, () => fbmBytes(HAZE_W, HAZE_H, s));
   if (!url) return null;
   return (
-    <AbsoluteFill style={{ pointerEvents: "none", opacity: 0.08, mixBlendMode: "screen", maskImage: mask,
-                           WebkitMaskImage: mask, overflow: "hidden" }}>
+    <AbsoluteFill style={{ pointerEvents: "none", opacity: zone.opacity, mixBlendMode: "screen", maskImage: zone.mask,
+                           WebkitMaskImage: zone.mask, overflow: "hidden" }}>
       <img src={url} alt="" style={{ position: "absolute", left: 0, top: 0, width: HAZE_W * 3, height: HAZE_H * 4,
-                                      transform: `translateX(${-2.5 * t}px)`, filter: "contrast(1.6)" }} />
+                                      transform: `translateX(${zone.speed * t}px)`, filter: "contrast(1.6)" }} />
     </AbsoluteFill>
   );
 };
+const Drift: React.FC<{ t: number; seed: number }> = ({ t, seed }) => (
+  <>{ZONES.map((z, i) => <Haze key={i} t={t} seed={seed} zone={z} />)}</>
+);
 
 /** A faint (≈15%) reflection below the composition, softly distorted and feathered into darkness: no floor line. */
 const Reflection: React.FC<{ children: React.ReactNode; t: number; seed: number }> = ({ children, t, seed }) => {
@@ -168,7 +179,8 @@ export const GlassScene: React.FC<{ project: Project; fontBase: string; assetBas
   const lyrics = <Lyrics project={project} t={t} finish={finish} />;
   const drift = <Drift t={t} seed={project.seed} />;
   const rain = v.weather === "rain";
-  const bg = "linear-gradient(180deg, #08090B 0%, #111318 100%)";
+  // a deep, ultra-low-contrast backdrop: lighter behind the lyric zone, where the drops need tone to bend
+  const bg = "radial-gradient(ellipse 75% 95% at 30% 45%, #0E1117 0%, #07080A 100%)";
   return (
     <AbsoluteFill style={{ background: bg, overflow: "hidden" }}>
      <CinemaFinishingPass config={finish}>

@@ -18,7 +18,9 @@ describe("preset matrix (tasks/cinema-finishing.md §4)", () => {
     }
   });
   it("maps the generated tree: rain -> A, cd -> D, otherwise editorial", () => {
-    expect(finishingFor({ weather: "rain", object: "colour", accent_style: "neon", neon: "#FF2D95" }).grain.intensity).toBe(0.025);
+    // the visualizer's grain stays in 0.03-0.04 (tasks/visual-remediation-2.md): preset A's 0.025 is lifted to 0.03
+    expect(finishingFor({ weather: "rain", object: "colour", accent_style: "neon", neon: "#FF2D95" }).grain.intensity).toBe(0.03);
+    expect(finishingFor({ weather: "dry", object: "mono", accent_style: "plain" }).grain.intensity).toBe(0.035);
     expect(finishingFor({ weather: "dry", object: "cd", accent_style: "neon", neon: "#FF2D95" }).vignette.strength).toBe(0.25);
     expect(finishingFor({ weather: "dry", object: "mono", accent_style: "plain" }).vignette.strength).toBe(0.28);
   });

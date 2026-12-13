@@ -5,7 +5,7 @@
 import React, { useLayoutEffect, useRef, useState } from "react";
 import { AbsoluteFill, continueRender, delayRender, useCurrentFrame, useVideoConfig } from "remotion";
 import { buildDisplacement } from "./displacementCanvas";
-import { rainState, type RainState, type Teardrop } from "./dropletEngine";
+import { rainState, splitByDepth, type RainState, type Teardrop } from "./dropletEngine";
 import type { RainPreset } from "./rainPresets";
 
 const MAP_W = 960; // half resolution, scaled into the 1920×1080 filter region
@@ -73,9 +73,9 @@ export const RainLens: React.FC<{ seed: number; preset: RainPreset; children: Re
 };
 
 function drawSpecular(hi: CanvasRenderingContext2D, sh: CanvasRenderingContext2D, drops: Teardrop[], k: number,
-                      w: number, h: number): void {
-  hi.clearRect(0, 0, w, h);
-  sh.clearRect(0, 0, w, h);
+                      w: number, h: number, blur: string): void {
+  hi.filter = blur;
+  sh.filter = blur;
   for (const d of drops) {
     const cx = d.x * w, cy = d.y * h, rx = (d.w * k) / 2, ry = (d.h * k) / 2;
     if (rx < 1.2) continue;
@@ -101,7 +101,8 @@ function drawSpecular(hi: CanvasRenderingContext2D, sh: CanvasRenderingContext2D
   }
 }
 
-/** The glass on top: each drop's rim highlight (screen, ~0.3) and contact shadow. Drawn every frame. */
+/** The glass on top: each drop's rim highlight (screen, 0.15) and contact shadow, drawn every frame. Small drops
+ *  and trail beads sit behind the glass, blurred for depth of field (tasks/visual-remediation-2.md). */
 export const RainSpecular: React.FC<{ seed: number; preset: RainPreset }> = ({ seed, preset }) => {
   const { width, height } = useVideoConfig();
   const state = useRain(seed, preset);
@@ -111,13 +112,19 @@ export const RainSpecular: React.FC<{ seed: number; preset: RainPreset }> = ({ s
   useLayoutEffect(() => {
     const hi = hiRef.current?.getContext("2d"), sh = shRef.current?.getContext("2d");
     if (!hi || !sh) return;
-    drawSpecular(hi, sh, [...state.drops, ...state.beads], W / width, W, H);
+    const split = splitByDepth(state);
+    hi.clearRect(0, 0, W, H);
+    sh.clearRect(0, 0, W, H);
+    // blur per draw (only each drop's bounds), never a full-frame CSS blur: those cost seconds per frame headless
+    const k = W / width;
+    drawSpecular(hi, sh, split.near, k, W, H, `blur(${0.6 * k}px)`);
+    drawSpecular(hi, sh, split.far, k, W, H, `blur(${1.2 * k}px)`);
   });
   const style: React.CSSProperties = { position: "absolute", inset: 0, width: "100%", height: "100%", pointerEvents: "none" };
   return (
     <>
-      <canvas ref={shRef} width={W} height={H} style={{ ...style, opacity: 0.6 }} />
-      <canvas ref={hiRef} width={W} height={H} style={{ ...style, mixBlendMode: "screen", opacity: 0.3, filter: "blur(0.6px)" }} />
+      <canvas ref={shRef} width={W} height={H} style={{ ...style, opacity: 0.4 }} />
+      <canvas ref={hiRef} width={W} height={H} style={{ ...style, mixBlendMode: "screen", opacity: 0.15 }} />
     </>
   );
 };

@@ -712,10 +712,12 @@ def _collage(song: SongAnalysis, s: float, e: float, length: float, shots: list[
 # The generated visualizer's tree (13 Dec): object × accent × weather (rain = the refraction lens of
 # tasks/rain-refraction.md; dry = texture only). The first four are the 4 drafts, spread so they differ as much as
 # possible (all three objects, half neon, half rain); later drafts (variants) continue through the rest.
+# The first 4 are the drafts. Black & white + off-white + dry is the flattest branch (job 1c8544a3 scored it 6.3), so
+# it only comes after the first 4 (tasks/visual-remediation-2.md).
 VARIANTS: list[tuple[str, str, str]] = [
-    ("colour", "neon", "rain"), ("mono", "plain", "dry"), ("cd", "neon", "dry"), ("colour", "plain", "rain"),
-    ("mono", "neon", "rain"), ("cd", "plain", "rain"), ("colour", "neon", "dry"), ("mono", "plain", "rain"),
-    ("cd", "neon", "rain"), ("colour", "plain", "dry"), ("mono", "neon", "dry"), ("cd", "plain", "dry"),
+    ("colour", "neon", "rain"), ("mono", "plain", "rain"), ("cd", "neon", "dry"), ("colour", "plain", "dry"),
+    ("mono", "neon", "rain"), ("cd", "plain", "rain"), ("colour", "neon", "dry"), ("mono", "plain", "dry"),
+    ("cd", "neon", "rain"), ("colour", "plain", "rain"), ("mono", "neon", "dry"), ("cd", "plain", "dry"),
 ]
 NEONS = ["#38B6FF", "#FF2D95", "#B26BFF", "#9BFF3A"]  # electric cyan, hot pink, violet, lime
 CRIMSON = [False, False, True, False]  # the optional crimson opening

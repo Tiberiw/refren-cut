@@ -73,3 +73,15 @@ export function rainState(seed: number, t: number, p: RainPreset): RainState {
   });
   return { drops, beads: beads.filter((b) => b.y < (drops.find((d) => d.id === b.of)?.y ?? 2)), micro };
 }
+
+/** Drops under this radius (px at 1920 wide) sit "behind" the glass: blurred for depth of field
+ *  (tasks/visual-remediation-2.md). */
+export const FAR_RADIUS_PX = 6;
+
+/** Splits the drops by depth: small drops and every trail bead are far (soft), larger drops are near (crisp). */
+export function splitByDepth(st: Pick<RainState, "drops" | "beads">): { near: Teardrop[]; far: Teardrop[] } {
+  const near: Teardrop[] = [], far: Teardrop[] = [];
+  for (const d of st.drops) (d.w / 2 >= FAR_RADIUS_PX ? near : far).push(d);
+  far.push(...st.beads);
+  return { near, far };
+}

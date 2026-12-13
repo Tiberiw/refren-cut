@@ -8,10 +8,12 @@ Read the complete lyrics below, including repeated sections. Work out:
 
 Then choose exactly ONE unified object, or one seamless hybrid object, that represents the central message. Never a container holding several unrelated items (flowers, scrolls, notes, jewellery in a jar).
 - It must be specific and clearly connected to these lyrics.
+- It must be an everyday, physical object, immediately recognisable: a viewer could name it in two or three words. Prefer an object the lyrics mention or directly imply; otherwise one that carries the song's core emotional conflict (for regret and time: an antique pocket watch, a weathered key, a single fading photograph).
+- Never an abstract, geometric or sculptural form, an origami or folded-paper shape, or an object "made of" another object.
 - Do not choose generic music visuals: headphones, microphones, speakers, vinyl records, music notes, neon signs or abstract shapes. The only exception is when the lyrics themselves make that object meaningful.
 - No people, faces or body parts, and no brand logos.
 
-Example only (don't reuse it unless it truly fits): for lyrics about regret and wanting to win back lost time, an antique pocket watch with a small mechanical heart inside unites time and emotional damage.
+Example only (don't reuse it unless it truly fits): for lyrics about regret and wanting to win back lost time, an antique pocket watch, stopped at one minute past midnight, unites time and the moment it broke.
 
 Write `image_prompt` for an image model: a widescreen scene of the object. Ask for:
 - one single object (not a container, jar or group holding several items), with a clear silhouette and nothing else in the frame;

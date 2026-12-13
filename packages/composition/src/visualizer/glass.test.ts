@@ -19,14 +19,19 @@ describe("fast fade-in with a small travel", () => {
 });
 
 describe("object: slow ambient motion only (tasks/visualizer.md)", () => {
-  it("breathes between 1.0 and 1.03 over 8-10 s and drifts at most 2 px", () => {
-    for (let t = 0; t < 30; t += 0.2) {
+  it("breathes between 1.0 and 1.035 over a 9 s cycle and drifts ±3 px (tasks/visual-remediation-2.md)", () => {
+    let lo = 9, hi = 0, dyMax = 0;
+    for (let t = 0; t < 30; t += 0.1) {
       const m = ambientMotion(t);
       expect(m.scale).toBeGreaterThanOrEqual(1 - 1e-9);
-      expect(m.scale).toBeLessThanOrEqual(1.03 + 1e-9);
-      expect(Math.abs(m.dyPx)).toBeLessThanOrEqual(2 + 1e-9);
+      expect(m.scale).toBeLessThanOrEqual(1.035 + 1e-9);
+      expect(Math.abs(m.dyPx)).toBeLessThanOrEqual(3 + 1e-9);
+      lo = Math.min(lo, m.scale); hi = Math.max(hi, m.scale); dyMax = Math.max(dyMax, Math.abs(m.dyPx));
     }
-    expect(Math.abs(ambientMotion(0).scale - ambientMotion(9).scale)).toBeLessThan(0.002); // ~9 s period
+    expect(hi - lo).toBeGreaterThan(0.034); // the whole range is used: visible, not frozen
+    expect(dyMax).toBeGreaterThan(2.9);
+    expect(Math.abs(ambientMotion(0).scale - ambientMotion(9).scale)).toBeLessThan(1e-9); // 9 s period
+    expect(ambientMotion(4.5).scale).toBeCloseTo(1.035, 6);
   });
   it("a soft glow on downbeats, gone between them", () => {
     expect(downbeatGlow([2], 2)).toBeCloseTo(1);

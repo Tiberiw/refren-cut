@@ -38,7 +38,9 @@ export const FINISHING = Object.fromEntries(
 export function finishingFor(v: Pick<Visual, "weather" | "object" | "accent_style" | "neon">): CinemaFinishingConfig {
   const base = v.weather === "rain" ? FINISHING.A : v.object === "cd" ? FINISHING.D : FINISHING.editorial;
   const tint = v.accent_style === "neon" && v.neon ? v.neon : FINISHING.editorial.halation.tintHex;
-  return { ...base, halation: { ...base.halation, tintHex: tint } };
+  // the visualizer's grain stays in 0.03-0.04 (tasks/visual-remediation-2.md)
+  const grain = { ...base.grain, intensity: Math.min(0.04, Math.max(0.03, base.grain.intensity)) };
+  return { ...base, halation: { ...base.halation, tintHex: tint }, grain };
 }
 
 export function smoothstep(a: number, b: number, x: number): number {

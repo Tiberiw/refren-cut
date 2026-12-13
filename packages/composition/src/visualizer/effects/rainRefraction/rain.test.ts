@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { buildDisplacement, encode, teardropSlope } from "./displacementCanvas";
-import { rainState } from "./dropletEngine";
+import { FAR_RADIUS_PX, rainState, splitByDepth } from "./dropletEngine";
 import { RAIN } from "./rainPresets";
 
 const P = RAIN.editorial;
@@ -75,5 +75,17 @@ describe("displacement encoding (§3.2)", () => {
     const px = (x: number, y: number) => (y * w + x) * 4;
     const leftInside = px(Math.round(w * 0.5 - 4), Math.round(h * 0.55));
     expect(buf[leftInside]).toBeGreaterThan(128);
+  });
+});
+
+describe("depth of field (tasks/visual-remediation-2.md)", () => {
+  it("small drops and every trail bead are far (blurred); large drops are near (crisp)", () => {
+    const st = rainState(3, 4.0, P);
+    const { near, far } = splitByDepth(st);
+    expect(near.length + far.length).toBe(st.drops.length + st.beads.length);
+    expect(near.every((d) => d.w / 2 >= FAR_RADIUS_PX)).toBe(true);
+    expect(far.filter((d) => !("of" in d)).every((d) => d.w / 2 < FAR_RADIUS_PX)).toBe(true);
+    expect(st.beads.every((b) => far.includes(b))).toBe(true);
+    expect(near.length).toBeGreaterThan(0);
   });
 });

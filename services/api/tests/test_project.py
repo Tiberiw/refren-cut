@@ -656,6 +656,8 @@ def test_the_4_generated_drafts_are_spread_across_the_tree(song):
     neons = [v.neon for v in vis if v.accent_style == "neon"]
     assert all(n and n.startswith("#") for n in neons) and len(set(neons)) == 2
     assert [v.weather for v in vis].count("rain") == 2 and [v.weather for v in vis].count("dry") == 2  # refraction rain
+    # job 1c8544a3 feedback: black & white + off-white + dry was too flat (6.3); the mono draft always gets rain or neon
+    assert all(not (v.object == "mono" and v.accent_style == "plain" and v.weather == "dry") for v in vis)
 
 
 def test_footage_modes_keep_their_lyric_styles(song, shots):
