@@ -44,9 +44,14 @@ def labels(job: jobs.Job) -> dict[str, str]:
     return out
 
 
+def has_project(job: jobs.Job, cid: str) -> bool:
+    """A clip whose build failed has no project.json: the chat leaves it out instead of failing."""
+    return (edits.clip_dir(job.id, cid) / "project.json").is_file()
+
+
 def target_clips(job: jobs.Job, target: str) -> list[str]:
     if target == "all":
-        return [c for c in job.order if not job.clips[c].variant_of]
+        return [c for c in job.order if not job.clips[c].variant_of and has_project(job, c)]
     return [target]
 
 
@@ -130,7 +135,7 @@ def _run(llm: Llm, s: Any, job: jobs.Job, req: ChatRequest) -> ChatResponse:
     clips = target_clips(job, req.target)
     names = labels(job)
     ctx = edits.load_context(job.id)
-    projects = {c: edits.load_project(job.id, c) for c in job.order}
+    projects = {c: edits.load_project(job.id, c) for c in job.order if has_project(job, c)}
     prompt = build_prompt(job, req, clips, names, ctx, projects)
     try:
         ans = llm.generate_json(tag=_debug_tag(job.id), prompt=prompt, schema=ChatAnswer,

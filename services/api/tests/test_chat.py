@@ -141,3 +141,13 @@ def test_chat_missing_value_is_retried_with_the_error(setup, monkeypatch):
     body = send(setup["client"], "no flashes").json()
     assert "toggle_effect needs a value" in llm.prompts[1]
     assert all(r["applied"] == ["flash off"] for r in body["results"])
+
+
+def test_a_clip_that_failed_to_build_does_not_block_the_chat(setup, monkeypatch):
+    (setup["out"] / "c4" / "project.json").unlink()
+    setup["job"].clips["c4"].status = "failed"
+    use_llm(monkeypatch, [answer("No flashes.", [{"clip": "all", "op": "toggle_effect", "key": "flash", "value": "false"}])])
+    r = send(setup["client"], "no flashes")
+    assert r.status_code == 200, r.text
+    assert sorted(x["clip_id"] for x in r.json()["results"]) == ["c1", "c2", "c3"]
+    assert send(setup["client"], target="c4").status_code == 409

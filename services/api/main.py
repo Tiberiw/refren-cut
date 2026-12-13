@@ -240,6 +240,8 @@ def clip_chat(job_id: str, req: ChatRequest) -> ChatResponse:
         raise _bad("The chat opens when all clips are done", 409)
     if req.target != "all" and req.target not in job.clips:
         raise _bad(f"Unknown clip {req.target}")
+    if req.target != "all" and not chat.has_project(job, req.target):
+        raise _bad("This clip couldn't be built, so there is nothing to change", 409)
     try:
         return chat.run_chat(chat_llm(), edit_services(), job, req)
     except chat.ChatBusy as e:
