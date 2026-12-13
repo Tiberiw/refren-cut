@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { buildDisplacement, encode, teardropSlope } from "./displacementCanvas";
-import { FAR_RADIUS_PX, rainState, splitByDepth } from "./dropletEngine";
+import { dropPaint, FAR_RADIUS_PX, rainState, splitByDepth } from "./dropletEngine";
 import { RAIN } from "./rainPresets";
 
 const P = RAIN.editorial;
@@ -87,5 +87,24 @@ describe("depth of field (tasks/visual-remediation-2.md)", () => {
     expect(far.filter((d) => !("of" in d)).every((d) => d.w / 2 < FAR_RADIUS_PX)).toBe(true);
     expect(st.beads.every((b) => far.includes(b))).toBe(true);
     expect(near.length).toBeGreaterThan(0);
+  });
+});
+
+describe("each drop reads as water at normal viewing size (user, 13 Dec: 'now they are invisible')", () => {
+  it("a glint, a bright inner crescent at the bottom and a dark edge; no white outline (that reads as a bubble)", () => {
+    for (const strength of [0.12, 0.5, 1]) {
+      const p = dropPaint(strength);
+      expect(p.glint).toBeGreaterThanOrEqual(0.5); // the catch-light is what the eye finds first
+      expect(p.crescent).toBeGreaterThanOrEqual(0.15); // light from above, flipped by the drop's lens
+      expect(p.crescent).toBeLessThanOrEqual(0.35);
+      expect(p.edge).toBeGreaterThan(0.2); // the dark outline of real water on glass
+      expect(p.body).toBeLessThanOrEqual(0.05); // nearly clear: the scene stays visible through the drop
+      expect("rim" in p).toBe(false);
+    }
+    expect(dropPaint(1).glint).toBeGreaterThan(dropPaint(0.12).glint); // bigger drops catch more light
+  });
+  it("more and bigger primary drops than the first editorial preset (40, 20-54 px)", () => {
+    expect(P.primary).toBeGreaterThanOrEqual(45);
+    expect(P.size[1]).toBeGreaterThanOrEqual(60);
   });
 });

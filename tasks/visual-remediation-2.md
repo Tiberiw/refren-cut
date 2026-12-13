@@ -81,3 +81,8 @@ left, right or bottom image border can ever appear:
   (`LYRIC_FLOOR`), just above the mirror line (`REFLECT_AT`), so the words reflect inside the same feathered band
   that already fades the object's reflection into darkness (nothing about that fade changed). Ad-libs move to the
   top centre, off the mirror line.
+- **"Now they are invisible."** Rims at 0.15 plus blur made the drops vanish at normal size. Each drop is now
+  painted the way water on a window looks against a dark scene (`dropPaint`): a nearly clear body, a soft glow
+  filling its lower half (the lens flips the light from above), a short curved highlight along the upper-left edge
+  and a dark outline. Tried and rejected on the way: a white outline (reads as soap bubbles) and a thin lower arc
+  plus a glint dot (reads as a smiley face). Editorial preset: 48 drops, 22-62 px (was 40, 20-54).

@@ -14,8 +14,8 @@ export interface RainPreset {
 }
 
 export const RAIN: Record<"editorial" | "dense", RainPreset> = {
-  editorial: { primary: 40, micro: 180, lyricZone: [0.08, 0.58], lyricDensity: 0.42, lyricStrength: 0.35,
-               size: [20, 54], movingShare: 0.35, slideV: 0.06, slideW: 2.4, scale: 14, defocus: 1.2 },
+  editorial: { primary: 48, micro: 180, lyricZone: [0.08, 0.58], lyricDensity: 0.42, lyricStrength: 0.35,
+               size: [22, 62], movingShare: 0.35, slideV: 0.06, slideW: 2.4, scale: 14, defocus: 1.2 },
   dense: { primary: 48, micro: 260, lyricZone: [0.08, 0.58], lyricDensity: 0.42, lyricStrength: 0.35,
            size: [14, 40], movingShare: 0.4, slideV: 0.07, slideW: 2.6, scale: 16, defocus: 1.2 },
 };

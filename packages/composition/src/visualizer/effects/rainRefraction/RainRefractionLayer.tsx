@@ -5,7 +5,7 @@
 import React, { useLayoutEffect, useRef, useState } from "react";
 import { AbsoluteFill, continueRender, delayRender, useCurrentFrame, useVideoConfig } from "remotion";
 import { buildDisplacement } from "./displacementCanvas";
-import { rainState, splitByDepth, type RainState, type Teardrop } from "./dropletEngine";
+import { dropPaint, rainState, splitByDepth, type RainState, type Teardrop } from "./dropletEngine";
 import type { RainPreset } from "./rainPresets";
 
 const MAP_W = 960; // half resolution, scaled into the 1920×1080 filter region
@@ -79,29 +79,45 @@ function drawSpecular(hi: CanvasRenderingContext2D, sh: CanvasRenderingContext2D
   for (const d of drops) {
     const cx = d.x * w, cy = d.y * h, rx = (d.w * k) / 2, ry = (d.h * k) / 2;
     if (rx < 1.2) continue;
-    const a = Math.min(1, 0.35 + 0.65 * d.strength);
-    // soft crescent highlight on the upper-left rim
-    hi.strokeStyle = `rgba(255,255,255,${0.75 * a})`;
-    hi.lineWidth = Math.max(0.8, rx * 0.22);
+    const p = dropPaint(d.strength);
+    // a nearly clear body
+    hi.fillStyle = `rgba(255,255,255,${p.body})`;
+    hi.beginPath();
+    hi.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2);
+    hi.fill();
+    // light from above, flipped by the drop's lens: a soft glow filling the lower half (never a thin arc + dot,
+    // which reads as a smiley face)
+    hi.save();
+    hi.beginPath();
+    hi.ellipse(cx, cy, rx * 0.92, ry * 0.92, 0, 0, Math.PI * 2);
+    hi.clip();
+    const low = hi.createRadialGradient(cx, cy + ry * 0.55, 0, cx, cy + ry * 0.55, rx * 1.05);
+    low.addColorStop(0, `rgba(255,255,255,${p.crescent})`);
+    low.addColorStop(1, "rgba(255,255,255,0)");
+    hi.fillStyle = low;
+    hi.fillRect(cx - rx, cy - ry, 2 * rx, 2 * ry);
+    hi.restore();
+    // the catch-light: a short curved highlight along the upper-left edge
+    hi.strokeStyle = `rgba(255,255,255,${p.glint})`;
+    hi.lineWidth = Math.max(0.6, rx * 0.1);
     hi.lineCap = "round";
     hi.beginPath();
-    hi.ellipse(cx, cy + ry * 0.12, rx * 0.72, ry * 0.72, 0, Math.PI * 1.05, Math.PI * 1.45);
+    hi.ellipse(cx, cy, rx * 0.72, ry * 0.74, 0, Math.PI * 1.12, Math.PI * 1.38);
     hi.stroke();
-    // a smaller glint on the lower-right rim
-    hi.strokeStyle = `rgba(255,255,255,${0.35 * a})`;
-    hi.lineWidth = Math.max(0.6, rx * 0.12);
-    hi.beginPath();
-    hi.ellipse(cx, cy + ry * 0.12, rx * 0.8, ry * 0.8, 0, Math.PI * 0.15, Math.PI * 0.45);
-    hi.stroke();
-    // a subtle dark contact shadow underneath
-    sh.fillStyle = `rgba(0,0,0,${0.35 * a})`;
+    // the dark outline, heavier at the top where the drop bends the light away
+    sh.strokeStyle = `rgba(0,0,0,${p.edge})`;
+    sh.lineWidth = Math.max(0.8, rx * 0.14);
     sh.beginPath();
-    sh.ellipse(cx, cy + ry * 0.95, rx * 0.7, ry * 0.18, 0, 0, Math.PI * 2);
-    sh.fill();
+    sh.ellipse(cx, cy, rx * 0.95, ry * 0.95, 0, 0, Math.PI * 2);
+    sh.stroke();
+    sh.lineWidth = Math.max(0.8, rx * 0.12);
+    sh.beginPath();
+    sh.ellipse(cx, cy, rx * 0.85, ry * 0.85, 0, Math.PI * 1.15, Math.PI * 1.85);
+    sh.stroke();
   }
 }
 
-/** The glass on top: each drop's rim highlight (screen, 0.15) and contact shadow, drawn every frame. Small drops
+/** The glass on top: each drop's clear body, soft lower glow, edge highlight (screen) and dark outline (dropPaint), drawn every frame. Small drops
  *  and trail beads sit behind the glass, blurred for depth of field (tasks/visual-remediation-2.md). */
 export const RainSpecular: React.FC<{ seed: number; preset: RainPreset }> = ({ seed, preset }) => {
   const { width, height } = useVideoConfig();
@@ -117,14 +133,14 @@ export const RainSpecular: React.FC<{ seed: number; preset: RainPreset }> = ({ s
     sh.clearRect(0, 0, W, H);
     // blur per draw (only each drop's bounds), never a full-frame CSS blur: those cost seconds per frame headless
     const k = W / width;
-    drawSpecular(hi, sh, split.near, k, W, H, `blur(${0.6 * k}px)`);
-    drawSpecular(hi, sh, split.far, k, W, H, `blur(${1.2 * k}px)`);
+    drawSpecular(hi, sh, split.near, k, W, H, `blur(${1.0 * k}px)`);
+    drawSpecular(hi, sh, split.far, k, W, H, `blur(${1.6 * k}px)`);
   });
   const style: React.CSSProperties = { position: "absolute", inset: 0, width: "100%", height: "100%", pointerEvents: "none" };
   return (
     <>
-      <canvas ref={shRef} width={W} height={H} style={{ ...style, opacity: 0.4 }} />
-      <canvas ref={hiRef} width={W} height={H} style={{ ...style, mixBlendMode: "screen", opacity: 0.15 }} />
+      <canvas ref={shRef} width={W} height={H} style={style} />
+      <canvas ref={hiRef} width={W} height={H} style={{ ...style, mixBlendMode: "screen" }} />
     </>
   );
 };

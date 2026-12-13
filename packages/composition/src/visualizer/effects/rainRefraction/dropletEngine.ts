@@ -85,3 +85,12 @@ export function splitByDepth(st: Pick<RainState, "drops" | "beads">): { near: Te
   far.push(...st.beads);
   return { near, far };
 }
+
+/** How strongly each part of a drop is painted (alpha, 0-1) for a drop of the given strength, the way water on a
+ *  window looks against a dark scene: a small catch-light, a bright crescent inside the bottom edge (the drop's lens
+ *  flips the light from above), a dark outline and a nearly clear body. No white outline: that reads as a soap bubble
+ *  (user, 13 Dec). */
+export function dropPaint(strength: number): { glint: number; crescent: number; edge: number; body: number } {
+  const s = Math.max(0, Math.min(1, strength));
+  return { glint: 0.55 + 0.3 * s, crescent: 0.18 + 0.12 * s, edge: 0.3 + 0.15 * s, body: 0.02 + 0.02 * s };
+}
