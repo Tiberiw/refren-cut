@@ -2,13 +2,13 @@
 // "Visual Remediation" gate in tasks/visualizer.md on 13 Dec): a tree of object (colour | mono | cd) × accent
 // (neon script | off-white script), over one base: a continuous charcoal gradient, the single object toned down
 // and feathered with slow ambient motion and a soft downbeat glow, a faint feathered reflection (no floor line),
-// faint scratches, sparse dust and soft bokeh, the slender-serif lyric column, refraction rain on rain drafts
+// sparse dust and soft bokeh, the slender-serif lyric column, refraction rain on rain drafts
 // (tasks/rain-refraction.md), and the cinema finishing pass on top (tasks/cinema-finishing.md).
 import React from "react";
 import { AbsoluteFill, Img, useCurrentFrame, useVideoConfig } from "remotion";
 import { useFont } from "../fonts";
 import type { Project } from "../types";
-import { ambientMotion, bokeh, downbeatGlow, dust, scratches } from "./glass";
+import { ambientMotion, bokeh, downbeatGlow, dust, LYRIC_FLOOR, REFLECT_AT } from "./glass";
 import { ObjectLayer, Wash } from "./LayerViews";
 import { CinemaFinishingPass } from "./effects/cinemaFinishing/CinemaFinishingPass";
 import { type CinemaFinishingConfig, finishingFor, halationShadow, highlightBytes,
@@ -23,7 +23,6 @@ import { STYLES, type StylePreset } from "./styles";
 export const SERIF = "Cormorant Garamond Medium"; // tall, slender, high-contrast editorial serif (has ș ț)
 export const SCRIPT = "Pacifico"; // the cursive accent word (has ș ț)
 const OFF_WHITE = "#F2F2F2";
-const REFLECT_AT = 0.8; // the faint reflection starts here (fraction of the height), feathered both ways
 const OBJECT_AT = { x: 0.78, y: 0.45 };
 
 const PRESET: StylePreset = {
@@ -87,6 +86,7 @@ const Lyrics: React.FC<{ project: Project; t: number; finish: CinemaFinishingCon
   return (
     <AbsoluteFill>
       <LyricColumn project={project} style={PRESET} t={t} pulse={0} accent={accentLook(project.visual!)} tracking="0.02em"
+                   floor={LYRIC_FLOOR}
                    sweep={finish.phraseSweep} haloShadow={halo} />
     </AbsoluteFill>
   );
@@ -139,9 +139,8 @@ const Reflection: React.FC<{ children: React.ReactNode; t: number; seed: number 
   );
 };
 
-/** Organic texture instead of rain: soft bokeh, sparse falling dust, faint vertical scratches (10-20% opacity). */
+/** Organic texture: soft bokeh and sparse falling dust (10-20% opacity). No scratch lines: they read as rain streaks. */
 const Texture: React.FC<{ seed: number; t: number }> = ({ seed, t }) => {
-  const frame = useCurrentFrame();
   const { width, height } = useVideoConfig();
   return (
     <AbsoluteFill style={{ pointerEvents: "none" }}>
@@ -154,10 +153,6 @@ const Texture: React.FC<{ seed: number; t: number }> = ({ seed, t }) => {
       <svg width={width} height={height} style={{ position: "absolute" }}>
         {dust(seed, t).map((p, i) => (
           <circle key={`d${i}`} cx={p.x * width} cy={p.y * height} r={Math.max(0.7, p.r * width)} fill="#ECEFF4" opacity={p.a} />
-        ))}
-        {scratches(seed, frame).map((s, i) => (
-          <line key={`s${i}`} x1={s.x * width} y1={0} x2={s.x * width + 2} y2={height} stroke="#E8ECF2" strokeOpacity={s.a}
-                strokeWidth={s.w} />
         ))}
       </svg>
     </AbsoluteFill>

@@ -70,17 +70,20 @@ export function bokeh(seed: number, t: number): Mote[] {
   });
 }
 
-export interface Scratch { x: number; a: number; w: number }
 
 /** Faint vertical film scratches, a new set every frame (0-3 at a time). */
-export function scratches(seed: number, frame: number): Scratch[] {
-  const r = rng(seed * 131 + frame * 7);
-  const n = Math.floor(r() * 4);
-  return Array.from({ length: n }, () => ({ x: r(), a: 0.1 + r() * 0.1, w: 1 + r() }));
-}
 
 
 /** At most one emotional peak word per phrase: the index of its accented word, or -1. */
 export function accentIndex(words: string[]): number {
   return impactWords(words).indexOf(true);
+}
+
+/** The floor: the faint reflection mirrors the scene across this line (fraction of the height). */
+export const REFLECT_AT = 0.8;
+/** The lyric block's bottom edge: standing on the floor, just above the mirror line, so the words reflect too. */
+export const LYRIC_FLOOR = 0.78;
+/** Where a point at height y lands in the reflection. */
+export function mirrorY(y: number, axis = REFLECT_AT): number {
+  return 2 * axis - y;
 }

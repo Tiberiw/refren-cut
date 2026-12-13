@@ -21,8 +21,9 @@ export interface AccentLook { font: string; color: string; glow: string | null; 
 
 export const LyricColumn: React.FC<{ project: Project; style: StylePreset; t: number; pulse: number;
                                      accent?: AccentLook; tracking?: string;
-                                     sweep?: CinemaFinishingConfig["phraseSweep"]; haloShadow?: string }> = (
-  { project, style, t, pulse, accent, tracking, sweep = FINISHING.editorial.phraseSweep, haloShadow },
+                                     sweep?: CinemaFinishingConfig["phraseSweep"]; haloShadow?: string;
+                                     floor?: number }> = (
+  { project, style, t, pulse, accent, tracking, sweep = FINISHING.editorial.phraseSweep, haloShadow, floor },
 ) => {
   const { width, height } = useVideoConfig();
   const blocks = useMemo(() => buildBlocks(project.captions), [project.captions]);
@@ -42,11 +43,13 @@ export const LyricColumn: React.FC<{ project: Project; style: StylePreset; t: nu
         const base = b.adlib
           ? fontEntry(style.font).size * k * ADLIB_SCALE
           : fitSize(fontEntry(style.font).size * k * style.size * COLUMN_SCALE, all.map((w) => w.w), zoneW);
+        // with a floor, blocks stand on it (bottom edge at `floor`) so the scene's reflection mirrors them, and
+        // ad-libs move to the top centre, off the mirror line
         const box: React.CSSProperties = b.adlib
-          ? { position: "absolute", left: 0.2 * width, width: 0.6 * width, top: 0.8 * height, textAlign: "center",
-              transform: "translateY(-50%)" }
-          : { position: "absolute", left: zone.x * width, width: zoneW, top: zone.y * height, textAlign: "left",
-              transform: "translateY(-50%)" };
+          ? { position: "absolute", left: 0.2 * width, width: 0.6 * width, top: (floor ? 0.12 : 0.8) * height,
+              textAlign: "center", transform: "translateY(-50%)" }
+          : { position: "absolute", left: zone.x * width, width: zoneW, top: (floor ?? zone.y) * height, textAlign: "left",
+              transform: floor ? "translateY(-100%)" : "translateY(-50%)" };
         return (
           <PhraseSweepWrapper key={i} id={`sweep-${project.seed}-${i}`} wipe={st.wipe} config={sweep} k={k} style={{
             ...box,

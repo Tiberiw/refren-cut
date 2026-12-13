@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { accentIndex, ambientMotion, bokeh, downbeatGlow, dust, fragmentAlpha, FADE_IN_S, fragmentStarts,
-         scratches, TRAVEL } from "./glass";
+import * as glass from "./glass";
+import { accentIndex, ambientMotion, bokeh, downbeatGlow, dust, fragmentAlpha, FADE_IN_S, fragmentStarts, LYRIC_FLOOR,
+         mirrorY, REFLECT_AT, TRAVEL } from "./glass";
 
 describe("fast fade-in with a small travel", () => {
   it("each fragment fades in over ~0.12 s and slides a few pixels into place", () => {
@@ -39,12 +40,9 @@ describe("object: slow ambient motion only (tasks/visualizer.md)", () => {
   });
 });
 
-describe("texture instead of rain: grain, scratches, dust, bokeh at 10-20% opacity", () => {
-  it("scratches are faint, vertical and change from frame to frame", () => {
-    const a = scratches(3, 10), b = scratches(3, 11);
-    expect(a).not.toEqual(b);
-    for (const s of [...a, ...b]) { expect(s.a).toBeGreaterThanOrEqual(0.1); expect(s.a).toBeLessThanOrEqual(0.2); }
-    expect(a.length).toBeLessThanOrEqual(3);
+describe("texture: grain, dust, bokeh at 10-20% opacity", () => {
+  it("no full-height scratch lines (user, 13 Dec: they read as white streaks of rain)", () => {
+    expect("scratches" in glass).toBe(false);
   });
   it("bokeh drifts slowly and stays faint", () => {
     for (const p of bokeh(4, 5)) { expect(p.a).toBeGreaterThanOrEqual(0.1); expect(p.a).toBeLessThanOrEqual(0.2); }
@@ -60,5 +58,14 @@ describe("accent", () => {
   it("accents at most one word per phrase", () => {
     expect(accentIndex(["poți", "să", "mă", "ștergi", "din", "trecut"])).toBe(3);
     expect(accentIndex(["și", "eu", "de", "la"])).toBe(-1);
+  });
+});
+
+describe("the lyrics stand on the floor, so they have a reflection (user, 13 Dec)", () => {
+  it("the block's bottom sits just above the mirror line, and its mirror lands in the visible fade band", () => {
+    expect(LYRIC_FLOOR).toBeLessThan(REFLECT_AT);
+    expect(REFLECT_AT - LYRIC_FLOOR).toBeLessThanOrEqual(0.05);
+    expect(mirrorY(LYRIC_FLOOR)).toBeLessThan(0.9); // the reflection fades out by the bottom edge (100%)
+    expect(mirrorY(REFLECT_AT)).toBeCloseTo(REFLECT_AT);
   });
 });

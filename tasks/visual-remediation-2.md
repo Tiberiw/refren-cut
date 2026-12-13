@@ -71,3 +71,13 @@ left, right or bottom image border can ever appear:
 - A render of the rain and dry drafts: no visible image box in a brightened crop; drops soft, not hollow rings; the
   object visibly breathes between two frames 4.5 s apart; render time not worse than before (44 s / 11 s per 8 s).
 - A new end-to-end job with the same inputs as `1c8544a3`.
+
+## 5. Follow-up (user, after job 4d62c3e6)
+
+- **"The rain drops are white lines from the top of the screen to the bottom."** Those were the texture layer's
+  full-height film scratches, not the rain. Removed (`scratches` deleted; the texture keeps bokeh and dust).
+- **"I really liked the reflections from the writing."** The lyrics sat at 42% of the height, so their mirror across
+  the floor line (80%) fell below the frame. The lyric block now stands on the floor: its bottom edge at 78%
+  (`LYRIC_FLOOR`), just above the mirror line (`REFLECT_AT`), so the words reflect inside the same feathered band
+  that already fades the object's reflection into darkness (nothing about that fade changed). Ad-libs move to the
+  top centre, off the mirror line.
