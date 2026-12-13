@@ -1,6 +1,7 @@
 // Motion and weather maths for the generated 16:9 visualizer (docs/superpowers/specs/2026-12-13-visualizer-
 // variants-design.md). Pure, seeded functions: preview and MP4 match frame for frame.
 import type { Word } from "../types";
+import { impactWords } from "./lyrics";
 import { FRAGMENT } from "./reveal";
 
 export const FADE_IN_S = 0.12; // each revealed fragment fades in this fast…
@@ -19,13 +20,11 @@ export function fragmentAlpha(t: number, at: number): number {
   return Math.max(0, Math.min(1, (t - at) / FADE_IN_S));
 }
 
-/** The object floats: a slow bob and a slower sideways drift (fractions of the frame), a faint breath. */
-export function floatMotion(t: number): { dx: number; dy: number; scale: number } {
-  return {
-    dy: 0.009 * Math.sin((2 * Math.PI * t) / 6),
-    dx: 0.006 * Math.sin((2 * Math.PI * t) / 17 + 0.7),
-    scale: 1.02 + 0.008 * Math.sin((2 * Math.PI * t) / 9),
-  };
+/** Slow ambient motion only (tasks/visualizer.md): a 1.0 → 1.03 breath over ~9 s and a ±2 px vertical drift. */
+export function ambientMotion(t: number): { scale: number; dyPx: number } {
+  // tasks/visual-remediation-2.md: breathe 1.0 -> 1.035 and drift ±3 px on one 9 s sine cycle
+  const a = (2 * Math.PI * t) / 9;
+  return { scale: 1 + 0.0175 * (1 - Math.cos(a)), dyPx: 3 * Math.sin(a) };
 }
 
 const GLOW_S = 0.5;
@@ -51,67 +50,40 @@ function rng(seed: number) {
   };
 }
 
-export interface Drop { x: number; y: number; r: number } // r: radius as a fraction of the frame width
-
-/** Drops sitting on the glass, each a small lens: mostly tiny, a few big ones. */
-export function lensDrops(seed: number): Drop[] {
-  const r = rng(seed + 11);
-  return Array.from({ length: 48 }, () => ({ x: r(), y: r() * 0.95, r: 0.0022 + r() ** 4 * 0.013 }));
-}
-
-export interface Racer extends Drop { trail: Drop[] }
-
-const RACE_EVERY = 3.2; // a big drop starts running about this often
-const RACE_S = 2.2; // and takes this long down the glass
-
-/** Big drops that run down the glass now and then, leaving a trail of tiny drops behind them. */
-export function racers(seed: number, t: number): Racer[] {
-  const out: Racer[] = [];
-  const first = Math.max(0, Math.floor((t - RACE_S) / RACE_EVERY));
-  for (let k = first; k <= Math.floor(t / RACE_EVERY); k++) {
-    const r = rng(seed * 31 + k * 7 + 3);
-    const t0 = k * RACE_EVERY + r() * 1.2;
-    const age = t - t0;
-    if (age < 0 || age > RACE_S) continue;
-    const x0 = 0.08 + r() * 0.84, y0 = r() * 0.3, size = 0.009 + r() * 0.006;
-    const y = y0 + 0.75 * (age / RACE_S) ** 1.4; // speeds up as it gathers water
-    const wobble = (u: number) => 0.004 * Math.sin(u * 18 + k);
-    const trail: Drop[] = Array.from({ length: 6 }, (_, i) => {
-      const u = (i + 1) / 7;
-      const yy = y0 + (y - y0) * (1 - u);
-      return { x: x0 + wobble(yy), y: Math.min(yy, y - size * 1.5), r: size * 0.25 * (1 - u * 0.5) };
-    }).filter((d) => d.y < y);
-    out.push({ x: x0 + wobble(y), y, r: size, trail });
-  }
-  return out;
-}
-
-export interface Splash { x: number; y: number; age: number } // age 0 → 1 as the ripple spreads and fades
-
-const SPLASH_SLOT = 0.09;
-const SPLASH_S = 0.55;
-
-/** Drops hitting the reflective floor (70-100% of the height): a splash and a widening ripple. */
-export function splashes(seed: number, t: number): Splash[] {
-  const out: Splash[] = [];
-  for (let k = Math.floor((t - SPLASH_S) / SPLASH_SLOT); k <= Math.floor(t / SPLASH_SLOT); k++) {
-    if (k < 0) continue;
-    const r = rng(seed * 17 + k);
-    const t0 = k * SPLASH_SLOT;
-    const age = (t - t0) / SPLASH_S;
-    if (age < 0 || age > 1) continue;
-    out.push({ x: r(), y: 0.74 + r() * 0.24, age });
-  }
-  return out;
-}
-
 export interface Mote { x: number; y: number; r: number; a: number }
 
-/** Dust falling slowly (never rising), with a slight sway; wraps top to bottom. */
+/** Sparse dust falling slowly, with a slight sway; wraps top to bottom. Faint (10-20% opacity). */
 export function dust(seed: number, t: number): Mote[] {
   const r = rng(seed + 401);
-  return Array.from({ length: 70 }, (_, i) => {
-    const x0 = r(), y0 = r(), speed = 0.012 + r() * 0.025, size = 0.0008 + r() * 0.0022, a = 0.25 + r() * 0.5;
+  return Array.from({ length: 26 }, (_, i) => {
+    const x0 = r(), y0 = r(), speed = 0.01 + r() * 0.02, size = 0.0008 + r() * 0.0018, a = 0.1 + r() * 0.1;
     return { x: (x0 + 0.01 * Math.sin(t * 0.6 + i) + 1) % 1, y: (y0 + speed * t) % 1, r: size, a };
   });
+}
+
+/** Soft out-of-focus bokeh drifting slowly. Faint (10-20% opacity), large and blurred, never a crisp pattern. */
+export function bokeh(seed: number, t: number): Mote[] {
+  const r = rng(seed + 907);
+  return Array.from({ length: 9 }, () => {
+    const x0 = r(), y0 = r(), vx = (r() - 0.5) * 0.004, vy = -0.002 - r() * 0.003, size = 0.02 + r() * 0.04;
+    return { x: (x0 + vx * t + 1) % 1, y: (y0 + vy * t + 1) % 1, r: size, a: 0.1 + r() * 0.1 };
+  });
+}
+
+
+/** Faint vertical film scratches, a new set every frame (0-3 at a time). */
+
+
+/** At most one emotional peak word per phrase: the index of its accented word, or -1. */
+export function accentIndex(words: string[]): number {
+  return impactWords(words).indexOf(true);
+}
+
+/** The floor: the faint reflection mirrors the scene across this line (fraction of the height). */
+export const REFLECT_AT = 0.8;
+/** The lyric block's bottom edge: standing on the floor, just above the mirror line, so the words reflect too. */
+export const LYRIC_FLOOR = 0.78;
+/** Where a point at height y lands in the reflection. */
+export function mirrorY(y: number, axis = REFLECT_AT): number {
+  return 2 * axis - y;
 }

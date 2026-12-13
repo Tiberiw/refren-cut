@@ -108,3 +108,33 @@ def test_accent_colour_of_a_grey_image_falls_back_to_off_white(tmp_path):
     subprocess.run(["ffmpeg", "-y", "-v", "error", "-f", "lavfi", "-i", "color=c=gray:s=160x90", "-frames:v", "1",
                     str(src)], check=True)
     assert sym.accent_color(src) == "#F2F2F2"
+
+
+def test_the_scene_prompt_asks_for_one_single_object_not_a_container_of_items(tmp_path):
+    prompts = []
+
+    def generate(prompt, dst):
+        prompts.append(prompt)
+        dst.write_bytes(b"png")
+        return dst
+
+    sym.make_symbol(FakeLlm([answer()]), LYRICS, tmp_path / "j", tmp_path / "d", generate=generate,
+                    cache_dir=tmp_path / "cache")
+    assert "one single" in prompts[0].lower() and "container" in prompts[0].lower()
+
+
+def test_abstract_or_origami_objects_are_refused_and_asked_again(tmp_path):
+    """tasks/visual-remediation-2.md: one immediately recognisable object, not an abstract or folded-paper form."""
+    llm = FakeLlm([answer("an origami blossom folded from a glossy photograph"), answer()])
+    c = sym.choose_symbol(llm, LYRICS, tmp_path)
+    assert "phone case" in c.symbol and len(llm.prompts) == 2
+    for bad in ("an abstract geometric form", "a metal sculpture of a heart"):
+        llm = FakeLlm([answer(bad), answer()])
+        assert "phone case" in sym.choose_symbol(llm, LYRICS, tmp_path).symbol
+
+
+def test_the_choice_prompt_asks_for_a_recognisable_everyday_object(tmp_path):
+    llm = FakeLlm([answer()])
+    sym.choose_symbol(llm, LYRICS, tmp_path)
+    p = llm.prompts[0].lower()
+    assert "recognisable" in p and "origami" in p and "weathered key" in p

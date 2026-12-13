@@ -12,6 +12,7 @@
     {"family": "Rubik Mono One",   "file": "RubikMonoOne-Regular.ttf",   "moods": ["electronic", "retro"],          "size": 64},
     {"family": "Abril Fatface",    "file": "AbrilFatface-Regular.ttf",   "moods": ["elegant", "dramatic", "manele"],"size": 92},
     {"family": "DM Serif Display", "file": "DMSerifDisplay-Regular.ttf", "moods": ["ballad", "romantic", "classy"], "size": 92},
+    {"family": "Cormorant Garamond Medium", "file": "CormorantGaramond-Medium.ttf", "moods": ["editorial", "elegant", "visualizer"], "size": 104},
     {"family": "Lobster",          "file": "Lobster-Regular.ttf",        "moods": ["romantic", "summer", "retro"],  "size": 92},
     {"family": "Pacifico",         "file": "Pacifico-Regular.ttf",       "moods": ["summer", "chill", "romantic"],  "size": 84},
     {"family": "Playwrite RO",     "file": "PlaywriteRO-VF.ttf",         "moods": ["handwritten", "romantic", "chill"], "size": 76}

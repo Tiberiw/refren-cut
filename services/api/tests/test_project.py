@@ -648,12 +648,16 @@ def test_the_clip_ends_where_a_section_ends_near_the_limit(song):
 # ---------- generated visualizer variants (docs/superpowers/specs/2026-12-13-visualizer-variants-design.md) ----------
 
 def test_the_4_generated_drafts_are_spread_across_the_tree(song):
+    """Tree (13 Dec): object (colour | mono | cd) x accent (neon | off-white script) x weather (rain lens | dry)."""
     vis = [build(song, [], durs={}, seed=s).visual for s in (1, 2, 3, 4)]
-    assert {v.typography for v in vis} == {"serif", "caps"}
     assert {v.object for v in vis} == {"colour", "mono", "cd"}
-    assert {v.weather for v in vis} == {"rain", "dust"}
-    assert len({(v.typography, v.object, v.weather) for v in vis}) == 4
-    assert {v.crimson for v in vis} == {True, False} and {v.grain for v in vis} == {True, False}
+    assert [v.accent_style for v in vis].count("neon") == 2 and [v.accent_style for v in vis].count("plain") == 2
+    assert len({(v.object, v.accent_style, v.weather) for v in vis}) == 4
+    neons = [v.neon for v in vis if v.accent_style == "neon"]
+    assert all(n and n.startswith("#") for n in neons) and len(set(neons)) == 2
+    assert [v.weather for v in vis].count("rain") == 2 and [v.weather for v in vis].count("dry") == 2  # refraction rain
+    # job 1c8544a3 feedback: black & white + off-white + dry was too flat (6.3); the mono draft always gets rain or neon
+    assert all(not (v.object == "mono" and v.accent_style == "plain" and v.weather == "dry") for v in vis)
 
 
 def test_footage_modes_keep_their_lyric_styles(song, shots):

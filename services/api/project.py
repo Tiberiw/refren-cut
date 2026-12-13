@@ -709,22 +709,27 @@ def _collage(song: SongAnalysis, s: float, e: float, length: float, shots: list[
     return out
 
 
-# The generated visualizer's tree: typography × object × weather. The first four are the 4 drafts, spread so they
-# differ as much as possible; later drafts (variants) continue through the rest.
+# The generated visualizer's tree (13 Dec): object × accent × weather (rain = the refraction lens of
+# tasks/rain-refraction.md; dry = texture only). The first four are the 4 drafts, spread so they differ as much as
+# possible (all three objects, half neon, half rain); later drafts (variants) continue through the rest.
+# The first 4 are the drafts. Black & white + off-white + dry is the flattest branch (job 1c8544a3 scored it 6.3), so
+# it only comes after the first 4 (tasks/visual-remediation-2.md).
 VARIANTS: list[tuple[str, str, str]] = [
-    ("serif", "colour", "rain"), ("caps", "mono", "dust"), ("serif", "cd", "dust"), ("caps", "colour", "rain"),
-    ("serif", "mono", "rain"), ("caps", "cd", "rain"), ("serif", "colour", "dust"), ("caps", "mono", "rain"),
-    ("serif", "cd", "rain"), ("caps", "colour", "dust"), ("serif", "mono", "dust"), ("caps", "cd", "dust"),
+    ("colour", "neon", "rain"), ("mono", "plain", "rain"), ("cd", "neon", "dry"), ("colour", "plain", "dry"),
+    ("mono", "neon", "rain"), ("cd", "plain", "rain"), ("colour", "neon", "dry"), ("mono", "plain", "dry"),
+    ("cd", "neon", "rain"), ("colour", "plain", "rain"), ("mono", "neon", "dry"), ("cd", "plain", "dry"),
 ]
-EXTRAS: list[tuple[bool, bool]] = [(False, False), (False, True), (True, False), (True, True)]  # (crimson, grain)
+NEONS = ["#38B6FF", "#FF2D95", "#B26BFF", "#9BFF3A"]  # electric cyan, hot pink, violet, lime
+CRIMSON = [False, False, True, False]  # the optional crimson opening
 
 
 def _variant(seed: int, placement: str | None) -> Visual:
     i = (seed - 1) % len(VARIANTS)
-    typography, obj, weather = VARIANTS[i]
-    crimson, grain = EXTRAS[(seed - 1) % len(EXTRAS)]
-    return Visual(style="A", mode="visualizer", rain=0.85 if weather == "rain" else 0.0, placement=placement,
-                  typography=typography, object=obj, weather=weather, crimson=crimson, grain=grain)
+    obj, accent, weather = VARIANTS[i]
+    neon = NEONS[(seed - 1) // 2 % len(NEONS)] if accent == "neon" else None
+    return Visual(style="A", mode="visualizer", rain=0.0, placement=placement, typography="serif", object=obj,
+                  weather=weather, crimson=CRIMSON[(seed - 1) % len(CRIMSON)], grain=False, accent_style=accent,
+                  neon=neon)
 
 
 def _visual(seed: int, picked: list[str] | None = None, placement: str | None = None,

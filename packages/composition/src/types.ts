@@ -31,10 +31,12 @@ export interface Visual {
   // the generated 16:9 visualizer's tree of choices; null on the 9:16 footage modes (they keep `style`)
   typography?: "serif" | "caps" | null;
   object?: "colour" | "mono" | "cd" | null;
-  weather?: "rain" | "dust" | null;
+  weather?: "rain" | "dry" | "dust" | null; // rain: the refraction lens; dry: texture only
   crimson?: boolean;
   grain?: boolean;
   accent?: string | null; // impact-word colour picked from the generated image
+  accent_style?: "neon" | "plain" | null; // the accented word: neon cursive, or off-white cursive
+  neon?: string | null; // the neon colour when accent_style is "neon"
 }
 
 export interface Adjustment {

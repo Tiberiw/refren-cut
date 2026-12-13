@@ -23,13 +23,16 @@ log = logging.getLogger(__name__)
 
 GENERIC = ("headphone", "microphone", "mic ", "speaker", "vinyl", "record player", "music note", "musical note",
            "neon sign", "abstract shape")
-CACHE_VERSION = "3"  # bump when the prompt changes
+# not immediately recognisable (tasks/visual-remediation-2.md): abstract, geometric or folded-paper forms
+ABSTRACT = ("origami", "folded paper", "paper fold", "abstract", "geometric", "sculpture", "polyhedron")
+CACHE_VERSION = "5"  # bump when the prompt changes
 
 # Fixed composition rules appended to the model's prompts (tasks/visualizer.md, user feedback on the dark rose).
-SCENE_RULES = (" Widescreen 16:9 landscape (1920x1080). Place the object on the right side, inside 62-95% of the "
-               "width, vertically centred; keep the left 60% calm, dark, empty negative space for lyrics. Dark "
-               "background, the object clearly lit with soft warm light. Nothing creepy, decaying or unsettling. "
-               "No text, no letters.")
+SCENE_RULES = (" Widescreen 16:9 landscape (1920x1080). Exactly one single object: not a container or group holding "
+               "several items. Place it on the right side, inside 62-95% of the width, vertically centred; keep the "
+               "left 60% calm, dark, empty negative space for lyrics. A continuous dark charcoal background, no floor "
+               "line or horizon. The object clearly lit with soft, subdued light, few highlights. Nothing creepy, "
+               "decaying or unsettling. No text, no letters.")
 ARTWORK_RULES = (" Widescreen 16:9 landscape (1920x1080), the main subject centred so it can be cropped square. "
                  "Warm, appealing, well lit. Nothing creepy or unsettling. No text, no letters, no logos.")
 
@@ -48,6 +51,8 @@ class SymbolChoice(BaseModel):
         low = f" {v.lower()} "
         if any(g in low for g in GENERIC):
             raise ValueError(f"'{v}' is a generic music visual; choose an object from the lyrics")
+        if any(a in low for a in ABSTRACT):
+            raise ValueError(f"'{v}' is abstract; choose one everyday object a viewer recognises at once")
         if not v.strip():
             raise ValueError("symbol is empty")
         return v.strip()
