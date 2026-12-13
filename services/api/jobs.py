@@ -106,6 +106,8 @@ def _restore(job_id: str) -> Job | None:
     except Exception:  # noqa: BLE001 - a broken snapshot is just a missing job
         return None
     import config
+    # monotonic time restarts in every process: carry on from the last log line, never jump back
+    job.started_at = time.monotonic() - (job.log[-1].t if job.log else 0)
     for cid, clip in job.clips.items():  # a render the restart interrupted
         if clip.status in ("updating", "rendering", "planned"):
             clip.status = "ready" if (config.OUT / job_id / cid / "clip.mp4").is_file() else "failed"

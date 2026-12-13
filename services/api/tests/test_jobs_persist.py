@@ -35,3 +35,20 @@ def test_unknown_job_is_still_none(tmp_path, monkeypatch):
     monkeypatch.setattr(config, "OUT", tmp_path)
     jobs.reset()
     assert jobs.get("nope1234") is None
+
+
+def test_log_times_keep_counting_up_after_a_restart(tmp_path, monkeypatch):
+    # time.monotonic() starts from a different value in every process (and after a reboot);
+    # a restored job's log must not jump to negative times
+    monkeypatch.setattr(config, "OUT", tmp_path)
+    jobs.reset()
+    job = jobs.create_job(clip_length=30, caption_style=CaptionStyle())
+    jobs.log(job, "All clips are ready")
+    job.status = "done"
+    job.started_at += 1_000_000  # the clock this job was made with, as seen from a newer process
+    jobs.save(job)
+    jobs.reset()
+    back = jobs.get(job.id)
+    jobs.log(back, "Chat changed #1: flash off")
+    first, last = back.log[-2].t, back.log[-1].t
+    assert 0 <= first <= last

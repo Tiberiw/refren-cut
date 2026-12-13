@@ -91,7 +91,13 @@ app.post("/render", async (req, res) => {
 process.on("unhandledRejection", (e) => console.error("unhandled rejection (service stays up):", e));
 process.on("uncaughtException", (e) => console.error("uncaught exception (service stays up):", e));
 
-app.listen(PORT, () => {
+app.listen(PORT, (err?: Error) => {
+  // Express 5 hands a listen error (e.g. port taken by an older service) to this callback; without
+  // this check the service printed "ready" and quietly exited, leaving the old one serving renders.
+  if (err) {
+    console.error(`render service could not listen on port ${PORT}: ${err.message}`);
+    process.exit(1);
+  }
   console.log(`render service on http://localhost:${PORT}, bundling composition…`);
   // Get the headless browser now, not during the first render (it is a ~130 MB download the first time).
   ensureBrowser()
