@@ -709,10 +709,13 @@ def _collage(song: SongAnalysis, s: float, e: float, length: float, shots: list[
     return out
 
 
-# The generated visualizer's tree (13 Dec): object × accent. The first four are the 4 drafts, spread so they
-# differ as much as possible (all three objects, half neon); later drafts (variants) continue through the rest.
-VARIANTS: list[tuple[str, str]] = [
-    ("colour", "neon"), ("mono", "plain"), ("cd", "neon"), ("colour", "plain"), ("mono", "neon"), ("cd", "plain"),
+# The generated visualizer's tree (13 Dec): object × accent × weather (rain = the refraction lens of
+# tasks/rain-refraction.md; dry = texture only). The first four are the 4 drafts, spread so they differ as much as
+# possible (all three objects, half neon, half rain); later drafts (variants) continue through the rest.
+VARIANTS: list[tuple[str, str, str]] = [
+    ("colour", "neon", "rain"), ("mono", "plain", "dry"), ("cd", "neon", "dry"), ("colour", "plain", "rain"),
+    ("mono", "neon", "rain"), ("cd", "plain", "rain"), ("colour", "neon", "dry"), ("mono", "plain", "rain"),
+    ("cd", "neon", "rain"), ("colour", "plain", "dry"), ("mono", "neon", "dry"), ("cd", "plain", "dry"),
 ]
 NEONS = ["#38B6FF", "#FF2D95", "#B26BFF", "#9BFF3A"]  # electric cyan, hot pink, violet, lime
 CRIMSON = [False, False, True, False]  # the optional crimson opening
@@ -720,10 +723,10 @@ CRIMSON = [False, False, True, False]  # the optional crimson opening
 
 def _variant(seed: int, placement: str | None) -> Visual:
     i = (seed - 1) % len(VARIANTS)
-    obj, accent = VARIANTS[i]
+    obj, accent, weather = VARIANTS[i]
     neon = NEONS[(seed - 1) // 2 % len(NEONS)] if accent == "neon" else None
     return Visual(style="A", mode="visualizer", rain=0.0, placement=placement, typography="serif", object=obj,
-                  weather=None, crimson=CRIMSON[(seed - 1) % len(CRIMSON)], grain=False, accent_style=accent,
+                  weather=weather, crimson=CRIMSON[(seed - 1) % len(CRIMSON)], grain=False, accent_style=accent,
                   neon=neon)
 
 

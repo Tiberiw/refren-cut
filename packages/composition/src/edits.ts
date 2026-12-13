@@ -273,13 +273,17 @@ export function setCaptionStyle(p: Project, style: CaptionStyle): Project {
 
 /** Music visualizer: change the style, symbol placement or rain. A style that isn't ready (F: reference
  *  pending) is refused; a footage project is left alone. */
+/** Neon accent colours (keep in step with services/api/project.py NEONS). */
+export const NEONS = ["#38B6FF", "#FF2D95", "#B26BFF", "#9BFF3A"];
+
 export function setVisual(p: Project, change: Partial<Pick<Visual, "style" | "placement" | "rain" | "typography" |
-  "object" | "weather" | "crimson" | "grain">>): Project {
+  "object" | "weather" | "crimson" | "grain" | "accent_style" | "neon">>): Project {
   if (!p.visual) return p;
   if (change.style && !STYLES[change.style].ready) return p;
   const out = copy(p);
   out.visual = { ...out.visual!, ...change };
   if (change.rain !== undefined) out.visual.rain = Math.max(0, Math.min(1, change.rain));
-  if (change.weather) out.visual.rain = change.weather === "rain" ? 0.85 : 0; // rain follows the weather
+  if (change.weather) out.visual.rain = change.weather === "rain" && !out.visual.object ? 0.85 : 0;
+  if (change.accent_style === "neon" && !out.visual.neon) out.visual.neon = NEONS[Math.abs(out.seed) % NEONS.length];
   return out;
 }

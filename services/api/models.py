@@ -138,7 +138,7 @@ class Visual(BaseModel):
     # None on the 9:16 footage modes, which keep `style`
     typography: Literal["serif", "caps"] | None = None
     object: Literal["colour", "mono", "cd"] | None = None
-    weather: Literal["rain", "dust"] | None = None
+    weather: Literal["rain", "dry", "dust"] | None = None  # rain: the refraction lens; dry: texture only
     crimson: bool = False  # opening crimson wash
     grain: bool = False  # film grain
     accent: str | None = None  # impact-word colour picked from the generated image (no longer drawn: off-white only)

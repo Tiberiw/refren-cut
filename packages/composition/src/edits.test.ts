@@ -227,19 +227,19 @@ describe("setVisual on a generated 16:9 visualizer (tree of choices)", () => {
   const gen = () => {
     const p = base();
     p.width = 1920; p.height = 1080; p.shots = [];
-    p.visual = { style: "A", mode: "visualizer", rain: 0.85, symbol: "symbol.png", typography: "serif", object: "colour",
-                 weather: "rain", crimson: false, grain: false, accent: "#C9A070" };
+    p.visual = { style: "A", mode: "visualizer", rain: 0, symbol: "symbol.png", typography: "serif", object: "colour",
+                 weather: "rain", crimson: false, grain: false, accent_style: "plain", neon: null };
     return p;
   };
-  it("changes typography, object, weather and the extras", () => {
-    let p = setVisual(gen(), { typography: "caps" });
-    p = setVisual(p, { object: "cd" });
-    p = setVisual(p, { weather: "dust" });
-    p = setVisual(p, { crimson: true, grain: true });
-    expect(p.visual).toMatchObject({ typography: "caps", object: "cd", weather: "dust", crimson: true, grain: true });
+  it("changes object, accent, weather and the crimson opening", () => {
+    let p = setVisual(gen(), { object: "cd" });
+    p = setVisual(p, { weather: "dry" });
+    p = setVisual(p, { crimson: true });
+    expect(p.visual).toMatchObject({ object: "cd", weather: "dry", crimson: true });
   });
-  it("rain follows the weather", () => {
-    expect(setVisual(gen(), { weather: "dust" }).visual!.rain).toBe(0);
-    expect(setVisual(setVisual(gen(), { weather: "dust" }), { weather: "rain" }).visual!.rain).toBeGreaterThan(0.5);
+  it("the neon accent always has a neon colour", () => {
+    const p = setVisual(gen(), { accent_style: "neon" });
+    expect(p.visual!.neon).toMatch(/^#[0-9A-F]{6}$/i);
   });
 });
+

@@ -10,6 +10,8 @@ import type { Project } from "../types";
 import { ambientMotion, bokeh, downbeatGlow, dust, scratches } from "./glass";
 import { Grain, ObjectLayer, Wash } from "./LayerViews";
 import { type AccentLook, LyricColumn } from "./LyricColumn";
+import { RainLens, RainSpecular } from "./effects/rainRefraction/RainRefractionLayer";
+import { RAIN } from "./effects/rainRefraction/rainPresets";
 import { STYLES, type StylePreset } from "./styles";
 
 export const SERIF = "Cormorant Garamond Medium"; // tall, slender, high-contrast editorial serif (has ș ț)
@@ -30,9 +32,9 @@ export function accentLook(v: NonNullable<Project["visual"]>): AccentLook {
     : { font: SCRIPT, color: OFF_WHITE, glow: null, scale: 1.08 };
 }
 
-/** The object and the lyric column (drawn upright, and again in the faint reflection). */
-const Composition: React.FC<{ project: Project; t: number; src: string | null; artwork: string | null;
-                              onBroken: () => void }> = ({ project, t, src, artwork, onBroken }) => {
+/** The base scene: the object and its downbeat glow (refracted when it rains). */
+const Base: React.FC<{ project: Project; t: number; src: string | null; artwork: string | null;
+                       onBroken: () => void }> = ({ project, t, src, artwork, onBroken }) => {
   const v = project.visual!;
   const m = ambientMotion(t);
   const glow = downbeatGlow(project.markers.downbeats, t);
@@ -54,10 +56,15 @@ const Composition: React.FC<{ project: Project; t: number; src: string | null; a
       {/* a soft glow from the object on downbeats (never a strobe) */}
       <AbsoluteFill style={{ mixBlendMode: "screen", opacity: 0.22 * glow,
                              background: `radial-gradient(circle at ${OBJECT_AT.x * 100}% ${OBJECT_AT.y * 100}%, rgba(235,240,255,0.9), rgba(0,0,0,0) 26%)` }} />
-      <LyricColumn project={project} style={PRESET} t={t} pulse={0} accent={accentLook(v)} tracking="0.02em" />
     </AbsoluteFill>
   );
 };
+
+const Lyrics: React.FC<{ project: Project; t: number }> = ({ project, t }) => (
+  <AbsoluteFill>
+    <LyricColumn project={project} style={PRESET} t={t} pulse={0} accent={accentLook(project.visual!)} tracking="0.02em" />
+  </AbsoluteFill>
+);
 
 /** A faint (≈15%) reflection below the composition, softly distorted and feathered into darkness: no floor line. */
 const Reflection: React.FC<{ children: React.ReactNode; t: number; seed: number }> = ({ children, t, seed }) => {
@@ -117,12 +124,22 @@ export const GlassScene: React.FC<{ project: Project; fontBase: string; assetBas
   const [broken, setBroken] = React.useState(false); // a missing image hides itself, never fails the render
   const src = v.symbol && !broken ? `${assetBase}/${v.symbol}` : null;
   const artwork = v.artwork ? `${assetBase}/${v.artwork}` : null;
-  const comp = <Composition project={project} t={t} src={src} artwork={artwork} onBroken={() => setBroken(true)} />;
+  const base = <Base project={project} t={t} src={src} artwork={artwork} onBroken={() => setBroken(true)} />;
+  const lyrics = <Lyrics project={project} t={t} />;
+  const rain = v.weather === "rain";
+  const bg = "linear-gradient(180deg, #08090B 0%, #111318 100%)";
   return (
-    <AbsoluteFill style={{ background: "linear-gradient(180deg, #07080A 0%, #121419 100%)", overflow: "hidden" }}>
-      {comp}
-      <Reflection t={t} seed={project.seed}>{comp}</Reflection>
+    <AbsoluteFill style={{ background: bg, overflow: "hidden" }}>
+      {rain ? (
+        // looking through wet glass: the background and the object are refracted; the lyrics stay sharp above
+        <RainLens seed={project.seed} preset={RAIN.editorial}>
+          <AbsoluteFill style={{ background: bg }}>{base}</AbsoluteFill>
+        </RainLens>
+      ) : base}
+      {lyrics}
+      <Reflection t={t} seed={project.seed}>{base}{lyrics}</Reflection>
       <Texture seed={project.seed} t={t} />
+      {rain ? <RainSpecular seed={project.seed} preset={RAIN.editorial} /> : null}
       <Grain amount={0.18} />
       {/* soft bottom vignette */}
       <AbsoluteFill style={{ background: "radial-gradient(ellipse 120% 90% at 50% 35%, rgba(0,0,0,0) 60%, rgba(0,0,0,0.55) 100%)" }} />

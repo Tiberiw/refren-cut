@@ -329,21 +329,30 @@ describe("Visual drawer on a generated 16:9 visualizer", () => {
   const gen = () => {
     const p = base();
     p.width = 1920; p.height = 1080; p.shots = [];
-    p.visual = { style: "A", mode: "visualizer", rain: 0.85, symbol: "symbol.png", typography: "serif", object: "colour",
-                 weather: "rain", crimson: false, grain: false, accent: "#C9A070" };
+    p.visual = { style: "A", mode: "visualizer", rain: 0, symbol: "symbol.png", typography: "serif", object: "colour",
+                 weather: "rain", crimson: false, grain: false, accent_style: "neon", neon: "#38B6FF" };
     return p;
   };
-  it("offers the tree: typography, object, weather and the extras (no A-F styles)", async () => {
+  it("offers the tree: object, accent, weather and the crimson opening", async () => {
     const { VisualDrawer } = await import("./drawers/VisualDrawer");
     editorStore.setState({ project: gen() });
     render(<VisualDrawer />);
-    for (const name of ["Serif", "Caps", "Colour image", "Black & white", "CD case", "Rain", "Dust"])
+    for (const name of ["Colour image", "Black & white", "CD case", "Neon script", "Off-white script", "Rain", "Dry"])
       expect(screen.getByRole("button", { name })).toBeTruthy();
-    expect(screen.queryByRole("button", { name: /^A\b/ })).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "Caps" }));
+    expect(screen.queryByRole("button", { name: "Caps" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "CD case" }));
-    fireEvent.click(screen.getByRole("button", { name: "Dust" }));
+    fireEvent.click(screen.getByRole("button", { name: "Off-white script" }));
+    fireEvent.click(screen.getByRole("button", { name: "Dry" }));
     fireEvent.click(screen.getByRole("switch", { name: "Crimson opening" }));
-    expect(project().visual).toMatchObject({ typography: "caps", object: "cd", weather: "dust", crimson: true });
+    expect(project().visual).toMatchObject({ object: "cd", accent_style: "plain", weather: "dry", crimson: true });
+  });
+  it("turning the neon accent on gives it a neon colour", async () => {
+    const { VisualDrawer } = await import("./drawers/VisualDrawer");
+    const p = gen(); p.visual!.accent_style = "plain"; p.visual!.neon = null;
+    editorStore.setState({ project: p });
+    render(<VisualDrawer />);
+    fireEvent.click(screen.getByRole("button", { name: "Neon script" }));
+    expect(project().visual!.neon).toMatch(/^#[0-9A-F]{6}$/i);
   });
 });
+

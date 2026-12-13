@@ -66,12 +66,12 @@ export function VisualDrawer() {
 }
 
 const TREE = [
-  { key: "typography", title: "Typography", options: [["serif", "Serif"], ["caps", "Caps"]] },
   { key: "object", title: "Object", options: [["colour", "Colour image"], ["mono", "Black & white"], ["cd", "CD case"]] },
-  { key: "weather", title: "Weather", options: [["rain", "Rain"], ["dust", "Dust"]] },
+  { key: "accent_style", title: "Accent word", options: [["neon", "Neon script"], ["plain", "Off-white script"]] },
+  { key: "weather", title: "Weather", options: [["rain", "Rain"], ["dry", "Dry"]] },
 ] as const;
 
-/** The generated 16:9 visualizer: typography × object × weather, plus the crimson and grain extras. */
+/** The generated 16:9 visualizer: object × accent × weather, plus the crimson opening. */
 function TreeControls() {
   const visual = useEditor((s) => s.project?.visual);
   const apply = useEditor((s) => s.apply);
@@ -91,10 +91,7 @@ function TreeControls() {
         </PanelSection>
       ))}
       <PanelSection title="Extras">
-        <div className="flex flex-col gap-2">
-          <Toggle on={!!visual.crimson} onChange={(on) => apply((p) => setVisual(p, { crimson: on }))} label="Crimson opening" showLabel />
-          <Toggle on={!!visual.grain} onChange={(on) => apply((p) => setVisual(p, { grain: on }))} label="Film grain" showLabel />
-        </div>
+        <Toggle on={!!visual.crimson} onChange={(on) => apply((p) => setVisual(p, { crimson: on }))} label="Crimson opening" showLabel />
       </PanelSection>
     </div>
   );
