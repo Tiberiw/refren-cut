@@ -709,22 +709,22 @@ def _collage(song: SongAnalysis, s: float, e: float, length: float, shots: list[
     return out
 
 
-# The generated visualizer's tree: typography × object × weather. The first four are the 4 drafts, spread so they
-# differ as much as possible; later drafts (variants) continue through the rest.
-VARIANTS: list[tuple[str, str, str]] = [
-    ("serif", "colour", "rain"), ("caps", "mono", "dust"), ("serif", "cd", "dust"), ("caps", "colour", "rain"),
-    ("serif", "mono", "rain"), ("caps", "cd", "rain"), ("serif", "colour", "dust"), ("caps", "mono", "rain"),
-    ("serif", "cd", "rain"), ("caps", "colour", "dust"), ("serif", "mono", "dust"), ("caps", "cd", "dust"),
+# The generated visualizer's tree (13 Dec): object × accent. The first four are the 4 drafts, spread so they
+# differ as much as possible (all three objects, half neon); later drafts (variants) continue through the rest.
+VARIANTS: list[tuple[str, str]] = [
+    ("colour", "neon"), ("mono", "plain"), ("cd", "neon"), ("colour", "plain"), ("mono", "neon"), ("cd", "plain"),
 ]
-EXTRAS: list[tuple[bool, bool]] = [(False, False), (False, True), (True, False), (True, True)]  # (crimson, grain)
+NEONS = ["#38B6FF", "#FF2D95", "#B26BFF", "#9BFF3A"]  # electric cyan, hot pink, violet, lime
+CRIMSON = [False, False, True, False]  # the optional crimson opening
 
 
 def _variant(seed: int, placement: str | None) -> Visual:
     i = (seed - 1) % len(VARIANTS)
-    typography, obj, weather = VARIANTS[i]
-    crimson, grain = EXTRAS[(seed - 1) % len(EXTRAS)]
-    return Visual(style="A", mode="visualizer", rain=0.85 if weather == "rain" else 0.0, placement=placement,
-                  typography=typography, object=obj, weather=weather, crimson=crimson, grain=grain)
+    obj, accent = VARIANTS[i]
+    neon = NEONS[(seed - 1) // 2 % len(NEONS)] if accent == "neon" else None
+    return Visual(style="A", mode="visualizer", rain=0.0, placement=placement, typography="serif", object=obj,
+                  weather=None, crimson=CRIMSON[(seed - 1) % len(CRIMSON)], grain=False, accent_style=accent,
+                  neon=neon)
 
 
 def _visual(seed: int, picked: list[str] | None = None, placement: str | None = None,

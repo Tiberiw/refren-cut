@@ -35,6 +35,8 @@ export interface Visual {
   crimson?: boolean;
   grain?: boolean;
   accent?: string | null; // impact-word colour picked from the generated image
+  accent_style?: "neon" | "plain" | null; // the accented word: neon cursive, or off-white cursive
+  neon?: string | null; // the neon colour when accent_style is "neon"
 }
 
 export interface Adjustment {

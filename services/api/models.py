@@ -141,7 +141,9 @@ class Visual(BaseModel):
     weather: Literal["rain", "dust"] | None = None
     crimson: bool = False  # opening crimson wash
     grain: bool = False  # film grain
-    accent: str | None = None  # impact-word colour picked from the generated image
+    accent: str | None = None  # impact-word colour picked from the generated image (no longer drawn: off-white only)
+    accent_style: Literal["neon", "plain"] | None = None  # the accented word: neon cursive, or off-white cursive
+    neon: str | None = None  # the neon colour when accent_style is "neon"
 
 
 class Project(BaseModel):

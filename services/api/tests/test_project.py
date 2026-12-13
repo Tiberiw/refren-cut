@@ -648,12 +648,14 @@ def test_the_clip_ends_where_a_section_ends_near_the_limit(song):
 # ---------- generated visualizer variants (docs/superpowers/specs/2026-12-13-visualizer-variants-design.md) ----------
 
 def test_the_4_generated_drafts_are_spread_across_the_tree(song):
+    """Tree (13 Dec): object (colour | mono | cd) x accent (neon script | off-white script); half the drafts neon."""
     vis = [build(song, [], durs={}, seed=s).visual for s in (1, 2, 3, 4)]
-    assert {v.typography for v in vis} == {"serif", "caps"}
     assert {v.object for v in vis} == {"colour", "mono", "cd"}
-    assert {v.weather for v in vis} == {"rain", "dust"}
-    assert len({(v.typography, v.object, v.weather) for v in vis}) == 4
-    assert {v.crimson for v in vis} == {True, False} and {v.grain for v in vis} == {True, False}
+    assert [v.accent_style for v in vis].count("neon") == 2 and [v.accent_style for v in vis].count("plain") == 2
+    assert len({(v.object, v.accent_style) for v in vis}) == 4
+    neons = [v.neon for v in vis if v.accent_style == "neon"]
+    assert all(n and n.startswith("#") for n in neons) and len(set(neons)) == 2
+    assert all(v.weather is None for v in vis)  # no rain: grain, scratches, dust and bokeh are the base texture
 
 
 def test_footage_modes_keep_their_lyric_styles(song, shots):

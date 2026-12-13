@@ -108,3 +108,16 @@ def test_accent_colour_of_a_grey_image_falls_back_to_off_white(tmp_path):
     subprocess.run(["ffmpeg", "-y", "-v", "error", "-f", "lavfi", "-i", "color=c=gray:s=160x90", "-frames:v", "1",
                     str(src)], check=True)
     assert sym.accent_color(src) == "#F2F2F2"
+
+
+def test_the_scene_prompt_asks_for_one_single_object_not_a_container_of_items(tmp_path):
+    prompts = []
+
+    def generate(prompt, dst):
+        prompts.append(prompt)
+        dst.write_bytes(b"png")
+        return dst
+
+    sym.make_symbol(FakeLlm([answer()]), LYRICS, tmp_path / "j", tmp_path / "d", generate=generate,
+                    cache_dir=tmp_path / "cache")
+    assert "one single" in prompts[0].lower() and "container" in prompts[0].lower()

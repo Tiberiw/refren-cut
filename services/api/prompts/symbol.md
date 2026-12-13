@@ -6,7 +6,7 @@ Read the complete lyrics below, including repeated sections. Work out:
 - the narrative or relationship between the singer and the person or thing they sing to;
 - repeated images or concrete words that imply a symbol.
 
-Then choose exactly ONE unified object, or one seamless hybrid object, that represents the central message.
+Then choose exactly ONE unified object, or one seamless hybrid object, that represents the central message. Never a container holding several unrelated items (flowers, scrolls, notes, jewellery in a jar).
 - It must be specific and clearly connected to these lyrics.
 - Do not choose generic music visuals: headphones, microphones, speakers, vinyl records, music notes, neon signs or abstract shapes. The only exception is when the lyrics themselves make that object meaningful.
 - No people, faces or body parts, and no brand logos.
@@ -14,7 +14,7 @@ Then choose exactly ONE unified object, or one seamless hybrid object, that repr
 Example only (don't reuse it unless it truly fits): for lyrics about regret and wanting to win back lost time, an antique pocket watch with a small mechanical heart inside unites time and emotional damage.
 
 Write `image_prompt` for an image model: a widescreen scene of the object. Ask for:
-- the object alone, with a clear silhouette and nothing else in the frame;
+- one single object (not a container, jar or group holding several items), with a clear silhouette and nothing else in the frame;
 - a dark, calm background, with the object itself clearly and warmly lit so it reads well;
 - restrained colour and soft, natural light, like a quiet film still;
 - something appealing and gentle: nothing creepy, decaying, burnt, dead, bloody or unsettling;
