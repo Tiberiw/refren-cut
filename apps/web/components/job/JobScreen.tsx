@@ -1,15 +1,23 @@
 "use client";
 
+import { useState } from "react";
 import { AppMark, Header } from "@/components/ds/Header";
 import type { JobView } from "@/lib/api";
 import { LiveLog } from "./LiveLog";
 import { LiveWaveform } from "./LiveWaveform";
+import { ChatPanel } from "./ChatPanel";
 import { ResultsGrid } from "./ResultsGrid";
 import { ShotStrip } from "./ShotStrip";
 import { StepBar } from "./StepBar";
 import { TrendsPanel } from "./TrendsPanel";
 
-type Props = { job: JobView; onEdit: (clipId: string) => void; onVariant: (clipId: string) => void; notice?: string | null };
+type Props = {
+  job: JobView;
+  onEdit: (clipId: string) => void;
+  onVariant: (clipId: string) => void;
+  notice?: string | null;
+  onChanged?: () => void; // the chat changed a clip: refresh now
+};
 
 function Panel({ title, children, className = "" }: { title: string; children: React.ReactNode; className?: string }) {
   return (
@@ -21,7 +29,8 @@ function Panel({ title, children, className = "" }: { title: string; children: R
 }
 
 /** Generating (live) while the job runs, Results once it is done. */
-export function JobScreen({ job, onEdit, onVariant, notice }: Props) {
+export function JobScreen({ job, onEdit, onVariant, notice, onChanged }: Props) {
+  const [pausedAt, setPausedAt] = useState<Record<string, number | null>>({});
   const done = job.status === "done";
   const originals = job.clips.filter((c) => !c.variant_of).length;
   const brief = job.benchmark?.status === "done" ? job.benchmark.brief : null;
@@ -39,10 +48,16 @@ export function JobScreen({ job, onEdit, onVariant, notice }: Props) {
       )}
       {notice && <p role="status" className="mx-8 mt-4 text-sm text-muted">{notice}</p>}
       {done ? (
-        <main className="flex flex-col gap-6 p-8">
-          {brief && <TrendsPanel brief={brief} />}
-          <ResultsGrid job={job} onEdit={onEdit} onVariant={onVariant} />
-        </main>
+        <div className="flex flex-1">
+          <main className="flex min-w-0 flex-1 flex-col gap-6 p-8">
+            {brief && <TrendsPanel brief={brief} />}
+            <ResultsGrid job={job} onEdit={onEdit} onVariant={onVariant}
+                         onPausedAt={(id, t) => setPausedAt((p) => ({ ...p, [id]: t }))} />
+          </main>
+          <div className="sticky top-0 h-screen shrink-0">
+            <ChatPanel job={job} pausedAt={pausedAt} onChanged={onChanged} />
+          </div>
+        </div>
       ) : (
         <main className="flex flex-1 flex-col gap-4 p-6">
           <LiveWaveform song={job.song} scanning={job.status === "analysing"} />

@@ -1,10 +1,12 @@
 """In-memory job store. One job runs at a time. A finished job is also snapshotted to out/<job>/job.pkl
 (see save), so it comes back after an API restart: the demo tabs never show "Job not found"."""
 
+import json
 import pickle
 import time
 import uuid
 from dataclasses import dataclass, field
+from pathlib import Path
 
 from models import (
     Adjustment,
@@ -95,6 +97,16 @@ def save(job: Job) -> None:
     tmp.replace(p)
 
 
+def _with_edit_state(clip: ClipView, project: Path) -> ClipView:
+    edited, version = False, 0
+    try:
+        p = json.loads(project.read_text(encoding="utf-8"))
+        edited, version = p.get("meta", {}).get("edited_by") == "human", int(p.get("version", 0))
+    except (OSError, ValueError):
+        pass
+    return ClipView(**{**clip.__dict__, "edited": edited, "version": version})
+
+
 def _restore(job_id: str) -> Job | None:
     if not job_id.isalnum():
         return None
@@ -106,6 +118,11 @@ def _restore(job_id: str) -> Job | None:
     except Exception:  # noqa: BLE001 - a broken snapshot is just a missing job
         return None
     import config
+    # monotonic time restarts in every process: carry on from the last log line, never jump back
+    job.started_at = time.monotonic() - (job.log[-1].t if job.log else 0)
+    for cid, clip in list(job.clips.items()):
+        if "edited" not in clip.__dict__:  # pickled by an API version without these fields
+            job.clips[cid] = clip = _with_edit_state(clip, config.OUT / job_id / cid / "project.json")
     for cid, clip in job.clips.items():  # a render the restart interrupted
         if clip.status in ("updating", "rendering", "planned"):
             clip.status = "ready" if (config.OUT / job_id / cid / "clip.mp4").is_file() else "failed"

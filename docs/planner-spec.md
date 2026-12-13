@@ -44,6 +44,13 @@ Code still validates everything: starts snap to candidates, lengths clamp, parts
 **Output (JSON):** list of `{t, type, duration, intensity}` using only effects from `editing-rules.md`.
 **Must:** follow the Effects table and the hard rules; one hit per beat; never exceed the limits (code clamps anyway). Until this exists, code rules place effects.
 
+## Chat (`prompts/chat.md`)
+
+**Input:** every clip of the job (rank, part, start, length, style, pack, look, fades, effects on/off, caption style, TikTok caption, and its shots with times, file, tags, score, transition), the song moments, footage tag counts, the ops table with limits, the fonts, `editing-rules.md`, the message's target clip(s), the paused time if any, the last 10 turns and the new message.
+**Output (JSON):** `{why, reply, ops: [{clip, op, value, key, at, tags, avoid_tags, count}]}`; `value` is always a string.
+**Must:** `why` first; only the given ops, values, clip ids, moments and tags; the smallest change; rebuild ops first and say when a rebuild loses earlier shot changes; one short question and no ops when unclear; say plainly what no op can do; `reply` 1–3 sentences in the user's language, never claiming a change that isn't in `ops`.
+Code applies each op alone (`chat_ops.py`): a bad op fails with a reason shown to the user, the others still apply. Gemini failing twice gives a friendly reply and changes nothing.
+
 ## Debugging
 - Every prompt and raw response is saved in `out/<job_id>/debug/`. Read them first when a pick looks wrong.
 - Log each pick beside the facts: start, part, lyric line.

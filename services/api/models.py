@@ -3,7 +3,7 @@
 import re
 from typing import Literal
 
-from pydantic import BaseModel, Field, field_validator, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from config import FONT_POOL
 
@@ -320,6 +320,86 @@ class PlanSet(BaseModel):
     clips: list[ClipPlan]
 
 
+# ---------- clip chat (POST /jobs/{id}/chat) ----------
+
+ChatOpName = Literal["move_moment", "set_length", "set_style", "set_pack", "set_look", "adjust", "toggle_effect",
+                     "set_fade", "set_transition", "swap_shot", "set_caption_style", "set_tiktok_caption",
+                     "make_variant"]
+
+
+def _all_required(schema: dict) -> None:
+    """In the JSON schema Gemini gets, every field is required (it omits optional ones); Python keeps defaults."""
+    schema["required"] = list(schema.get("properties", {}))
+
+
+_OP_NEEDS_VALUE = {"move_moment", "set_length", "set_style", "set_pack", "set_look", "adjust", "toggle_effect",
+                   "set_fade", "set_transition", "set_caption_style", "set_tiktok_caption"}
+_OP_NEEDS_KEY = {"adjust", "toggle_effect", "set_fade", "set_caption_style"}
+
+
+class ChatOp(BaseModel):
+    """One edit the chat asks for. `value` is always text (Gemini schemas handle one type best); code parses it.
+    A missing value/key fails validation, so llm.generate_json retries with the reason."""
+    model_config = ConfigDict(json_schema_extra=_all_required)
+
+    clip: str                       # a clip id, or "all" (every clip of the message's target)
+    op: ChatOpName
+    value: str | None = None
+    key: str | None = None
+    at: float | None = None         # clip seconds (set_transition, swap_shot); None = every cut / by tags
+    tags: list[str] = []
+    avoid_tags: list[str] = []
+    count: int | None = None
+
+    @field_validator("value", mode="before")
+    @classmethod
+    def _text(cls, v: object) -> object:
+        if isinstance(v, bool):
+            return "true" if v else "false"
+        return str(v) if isinstance(v, (int, float)) else v
+
+    @model_validator(mode="after")
+    def _complete(self) -> "ChatOp":
+        if self.op in _OP_NEEDS_VALUE and (self.value is None or not str(self.value).strip()):
+            raise ValueError(f"{self.op} needs a value")
+        if self.op in _OP_NEEDS_KEY and not self.key:
+            raise ValueError(f"{self.op} needs a key")
+        return self
+
+
+class ChatAnswer(BaseModel):
+    model_config = ConfigDict(json_schema_extra=_all_required)
+
+    why: str = ""
+    reply: str
+    ops: list[ChatOp] = []
+
+
+class ChatTurn(BaseModel):
+    role: Literal["user", "ai"]
+    text: str
+
+
+class ChatRequest(BaseModel):
+    message: str = Field(min_length=1, max_length=2000)
+    target: str = "all"             # "all" or a clip id
+    history: list[ChatTurn] = []
+    at: float | None = None         # the paused time of the target clip, if any
+
+
+class ChatClipResult(BaseModel):
+    clip_id: str
+    version: int | None = None
+    previous_version: int | None = None
+    applied: list[str] = []
+    failed: list[str] = []
+
+
+class ChatResponse(BaseModel):
+    reply: str
+    results: list[ChatClipResult] = []
+
+
 # ---------- job view (GET /jobs/{id}) ----------
 
 StepKey = Literal["trends", "song", "lyrics", "footage", "plan", "render", "judge"]
@@ -372,6 +452,8 @@ class ClipView(BaseModel):
     trend_notes: list[str] = []
     width: int = 1080  # the video's size: 1920x1080 for the generated visualizer
     height: int = 1920
+    edited: bool = False  # a person (editor or chat) changed it after the AI made it
+    version: int = 0      # its project.json version (the MP4 may still be rendering it)
 
 
 class JobView(BaseModel):

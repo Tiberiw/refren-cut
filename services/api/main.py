@@ -11,12 +11,13 @@ from fastapi.responses import FileResponse
 from pydantic import BaseModel, ValidationError
 
 import benchmark
+import chat
 import config
 import edits
 import jobs
 import lyrics as lyrics_mod
 import pipeline
-from models import BenchmarkView, CaptionStyle, JobView, Project
+from models import BenchmarkView, CaptionStyle, ChatRequest, ChatResponse, JobView, Project
 
 SONG_TYPES = {".wav", ".mp3"}
 FOOTAGE_TYPES = {".mp4", ".mov"}
@@ -196,10 +197,12 @@ def save_project(job_id: str, clip_id: str, project: Project) -> Project:
 
 @app.post("/jobs/{job_id}/clips/{clip_id}/actions/{name}", response_model=Project)
 def clip_action(job_id: str, clip_id: str, name: str, body: ActionBody) -> Project:
-    _job_clip(job_id, clip_id)
-    if name not in ("move_moment", "set_length", "set_style", "reset"):
+    job = _job_clip(job_id, clip_id)
+    if name not in ("move_moment", "set_length", "set_style", "set_pack", "reset", "restore"):
         raise _bad(f"Unknown action {name}", 404)
     try:
+        if name == "restore":  # undo from the chat: the old version, saved on top and re-rendered
+            return edits.save(edit_services(), job, clip_id, edits.restore(job_id, clip_id, body.value))
         return edits.run_action(edit_services(), job_id, clip_id, name, body.value)
     except edits.EditError as e:
         raise _bad(str(e), 422) from None
@@ -212,6 +215,37 @@ def make_variant(job_id: str, clip_id: str) -> dict:
     job = _job_clip(job_id, clip_id)
     try:
         return {"clip_id": edits.make_variant(edit_services(), job, clip_id)}
+    except FileNotFoundError as e:
+        raise _bad(str(e), 409) from None
+
+
+_chat_llm = None
+
+
+def chat_llm():
+    """The Gemini client for the clip chat, made on first use (tests swap this function)."""
+    global _chat_llm
+    if _chat_llm is None:
+        from llm import GeminiLlm
+        _chat_llm = GeminiLlm()
+    return _chat_llm
+
+
+@app.post("/jobs/{job_id}/chat", response_model=ChatResponse)
+def clip_chat(job_id: str, req: ChatRequest) -> ChatResponse:
+    job = jobs.get(job_id)
+    if not job:
+        raise _bad("Job not found", 404)
+    if job.status != "done":
+        raise _bad("The chat opens when all clips are done", 409)
+    if req.target != "all" and req.target not in job.clips:
+        raise _bad(f"Unknown clip {req.target}")
+    if req.target != "all" and not chat.has_project(job, req.target):
+        raise _bad("This clip couldn't be built, so there is nothing to change", 409)
+    try:
+        return chat.run_chat(chat_llm(), edit_services(), job, req)
+    except chat.ChatBusy as e:
+        raise _bad(str(e), 409) from None
     except FileNotFoundError as e:
         raise _bad(str(e), 409) from None
 

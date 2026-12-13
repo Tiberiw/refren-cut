@@ -37,6 +37,7 @@ function JobPage() {
       notice={notice ?? (error ? `Connection problem: ${error}. Retrying…` : null)}
       onEdit={(clipId) => router.push(`/jobs/${id}/edit/${clipId}${fake ? "?fake=1" : ""}`)}
       onVariant={onVariant}
+      onChanged={() => void refresh()}
     />
   );
 }

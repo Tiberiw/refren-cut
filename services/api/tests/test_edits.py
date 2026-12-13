@@ -160,6 +160,42 @@ def test_two_quick_saves_render_only_the_latest(setup):
     assert setup["job"].clips["c1"].video_url.endswith("?v=3")
 
 
+def test_a_saved_clip_is_marked_edited_with_its_version(setup):
+    c, job = setup["client"], setup["job"]
+    assert job.clips["c1"].edited is False and job.clips["c1"].version == 0
+    c.put("/jobs/fixture/clips/c1/project", json=get_project(c))
+    edits.wait_idle()
+    view = c.get("/jobs/fixture").json()["clips"]
+    c1 = next(x for x in view if x["clip_id"] == "c1")
+    assert c1["edited"] is True and c1["version"] == 1
+
+
+def test_saves_on_several_clips_render_one_at_a_time(setup):
+    """The render service queues renders; each request may wait only so long (render.TIMEOUT), so re-renders
+    go to it one by one instead of all waiting in its queue at once."""
+    c, fake = setup["client"], setup["fake"]
+    active, peak = [0], [0]
+    lock = threading.Lock()
+    real = fake.render_clip
+
+    def counting(p, mp4):
+        with lock:
+            active[0] += 1
+            peak[0] = max(peak[0], active[0])
+        import time
+        time.sleep(0.05)
+        with lock:
+            active[0] -= 1
+        return real(p, mp4)
+
+    fake.render_clip = counting
+    for cid in ("c1", "c2", "c3", "c4"):
+        assert c.put(f"/jobs/fixture/clips/{cid}/project", json=get_project(c, cid)).status_code == 200
+    edits.wait_idle()
+    assert len(fake.rendered) == 4
+    assert peak[0] == 1
+
+
 def test_save_rejects_a_project_for_another_clip(setup):
     c = setup["client"]
     p = get_project(c)
@@ -218,6 +254,37 @@ def test_reset_returns_v0(setup):
     r = c.post("/jobs/fixture/clips/c1/actions/reset", json={"value": None}).json()
     assert r["shots"][0]["crop_x"] == 0.42
     assert r["version"] == 1  # content of v0, saved on top of the current version when the user saves
+
+
+def test_set_pack_rebuilds_with_the_new_pack_and_keeps_look(setup):
+    c, fake = setup["client"], setup["fake"]
+    r = c.post("/jobs/fixture/clips/c1/actions/set_pack", json={"value": "cinematic"})
+    assert r.status_code == 200, r.text
+    assert fake.built[-1]["pack"] == "cinematic"
+    assert r.json()["pack"] == "cinematic" and r.json()["look"] == "punchy"
+    assert c.post("/jobs/fixture/clips/c1/actions/set_pack", json={"value": "disco"}).status_code == 422
+
+
+def test_restore_saves_an_old_version_as_a_new_one(setup):
+    c, out = setup["client"], setup["out"]
+    p = get_project(c)
+    p["shots"][0]["crop_x"] = 0.2
+    c.put("/jobs/fixture/clips/c1/project", json=p)            # v1
+    p = get_project(c)
+    p["shots"][0]["crop_x"] = 0.9
+    c.put("/jobs/fixture/clips/c1/project", json=p)            # v2
+    r = c.post("/jobs/fixture/clips/c1/actions/restore", json={"value": 1})
+    assert r.status_code == 200, r.text
+    assert r.json()["version"] == 3 and r.json()["shots"][0]["crop_x"] == 0.2
+    assert json.loads((out / "c1" / "project.json").read_text(encoding="utf-8"))["version"] == 3
+    edits.wait_idle()
+    assert ("c1", 3) in setup["fake"].rendered
+
+
+def test_restore_missing_version_is_409_and_bad_value_422(setup):
+    c = setup["client"]
+    assert c.post("/jobs/fixture/clips/c1/actions/restore", json={"value": 7}).status_code == 409
+    assert c.post("/jobs/fixture/clips/c1/actions/restore", json={"value": "x"}).status_code == 422
 
 
 # ---------- variants ----------
