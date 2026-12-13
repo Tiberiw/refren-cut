@@ -79,6 +79,31 @@ export interface JobView {
   benchmark?: BenchmarkView | null;
 }
 
+export interface ChatTurn {
+  role: "user" | "ai";
+  text: string;
+}
+
+export interface ChatClipResult {
+  clip_id: string;
+  version: number | null;
+  previous_version: number | null;
+  applied: string[];
+  failed: string[];
+}
+
+export interface ChatResponse {
+  reply: string;
+  results: ChatClipResult[];
+}
+
+export interface ChatBody {
+  message: string;
+  target: string; // "all" or a clip id
+  history: ChatTurn[];
+  at?: number; // the paused time of the target clip
+}
+
 export interface NewJobForm {
   song: File | string; // string = a name in library/songs
   lyrics: string;
@@ -183,6 +208,19 @@ export function runAction(jobId: string, clipId: string, name: string, value: un
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ value }),
   });
+}
+
+export function sendChat(jobId: string, body: ChatBody): Promise<ChatResponse> {
+  return request(`/jobs/${jobId}/chat`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+}
+
+/** Undo a chat edit: version `version` is saved again on top and re-rendered. */
+export function restoreVersion(jobId: string, clipId: string, version: number): Promise<Project> {
+  return runAction(jobId, clipId, "restore", version);
 }
 
 export async function getLibraryLyrics(name: string): Promise<string> {

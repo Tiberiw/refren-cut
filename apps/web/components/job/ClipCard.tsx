@@ -13,6 +13,7 @@ type Props = {
   onEdit: (clipId: string) => void;
   onVariant: (clipId: string) => void;
   compact?: boolean;
+  onPausedAt?: (clipId: string, t: number | null) => void; // the chat's "here" (null while playing)
 };
 
 const BTN = "h-8 rounded-lg bg-control px-3 text-xs text-primary transition hover:bg-subtle disabled:text-muted";
@@ -30,7 +31,7 @@ function Badge({ clip, rank, originalRank }: Pick<Props, "clip" | "rank" | "orig
 }
 
 /** One result: 9:16 player on void, rank + score, part + length, reason, TikTok caption, actions. */
-export function ClipCard({ jobId, clip, rank, originalRank, onEdit, onVariant, compact = false }: Props) {
+export function ClipCard({ jobId, clip, rank, originalRank, onEdit, onVariant, compact = false, onPausedAt }: Props) {
   const [hover, setHover] = useState(false);
   const [copied, setCopied] = useState(false);
   const ready = clip.status === "ready" || clip.status === "updating";
@@ -66,7 +67,9 @@ export function ClipCard({ jobId, clip, rank, originalRank, onEdit, onVariant, c
            className={`relative mx-auto max-w-full overflow-hidden rounded-lg bg-void ${
         (clip.width ?? 1080) > (clip.height ?? 1920) ? "w-full" : compact ? "h-44" : "h-[min(52vh,460px)]"}`}>
         {ready && clip.video_url ? (
-          <video src={clip.video_url} controls preload="metadata" playsInline className="h-full w-full object-contain" />
+          <video src={clip.video_url} controls preload="metadata" playsInline className="h-full w-full object-contain"
+                 onPause={(e) => onPausedAt?.(clip.clip_id, e.currentTarget.currentTime)}
+                 onPlay={() => onPausedAt?.(clip.clip_id, null)} />
         ) : (
           <div className="grid h-full place-items-center text-xs text-muted">
             {clip.status === "failed" ? "Couldn't render this clip" : ready ? "No preview" : (

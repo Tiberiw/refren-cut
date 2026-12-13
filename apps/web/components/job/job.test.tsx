@@ -106,6 +106,16 @@ describe("ClipCard", () => {
 });
 
 describe("JobScreen", () => {
+  it("shows the chat only once the job is done", () => {
+    const { unmount } = render(<JobScreen job={job({ status: "rendering", clips: [clip("c1")] })} onEdit={noop}
+                                          onVariant={noop} />);
+    expect(screen.queryByRole("textbox", { name: "Ask for a change" })).toBeNull();
+    unmount();
+    render(<JobScreen job={job({ status: "done", sorted: true, clips: [clip("c1", { score: 7 })] })} onEdit={noop}
+                      onVariant={noop} />);
+    expect(screen.getByRole("textbox", { name: "Ask for a change" })).toBeTruthy();
+  });
+
   it("failed job shows its error", () => {
     render(<JobScreen job={job({ status: "failed", error: "Lyric timing failed: no words matched" })} onEdit={noop}
                       onVariant={noop} />);
